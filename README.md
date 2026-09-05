@@ -13,6 +13,14 @@ Foram corrigidos o encerramento do servidor por falha ao iniciar PowerShell, a e
 - `npm run check`: sintaxe de todos os módulos de código e teste.
 - `npm run doctor`: versão, configuração e lista completa das 73 ferramentas.
 
+## Fonte de verdade da documentação
+
+- `README.md`: guia principal e atualizado para instalação, configuração e operação do MCP 1.1.
+- `TUNNEL_SETUP.md`: guia focado no Secure MCP Tunnel, API key e vínculo do app/conector no ChatGPT.
+- `PLANEJAMENTO.md` e `checklist.txt`: arquivos locais/legados de apoio. Não use como fonte principal de instalação do MCP 1.1.
+
+O MCP não é deployado na OpenAI. Ele roda localmente no computador autorizado e é exposto ao ChatGPT pelo `tunnel-client.exe` usando um Secure MCP Tunnel.
+
 Para carregar as novas ferramentas em uma conexão existente, reinicie o servidor/túnel MCP e atualize a descoberta de ferramentas do conector.
 
 MVP de servidor MCP local para permitir que o ChatGPT use um computador Windows por meio do OpenAI Secure MCP Tunnel.
@@ -76,11 +84,32 @@ MCP ChatGPT
 ## Requisitos em uma nova máquina
 
 - Windows.
-- Node.js LTS instalado.
-- Conta OpenAI com acesso a Tunnels e Custom Connectors / Apps em modo desenvolvedor.
-- Um tunnel criado na OpenAI Platform.
+- Node.js LTS instalado, com `node` e `npm` no PATH.
+- Conta ChatGPT com acesso a apps/conectores personalizados e uso de Tunnel.
+- Acesso à OpenAI Platform para criar um Secure MCP Tunnel.
 - Uma Runtime API Key / API Key de projeto válida.
 - `tunnel-client.exe` baixado do release oficial do `openai/tunnel-client`.
+
+Observação sobre plano/conta: este fluxo foi validado com ChatGPT Plus pelo mantenedor do projeto. A disponibilidade de apps/conectores MCP, modo desenvolvedor e permissões de escrita pode variar por plano, workspace, permissões administrativas e rollout da OpenAI. Quando a UI diferir da documentação, siga a UI disponível na sua conta e mantenha o MCP restrito a máquinas e repositórios confiáveis.
+
+## Instalação via Git na branch `mcp-1.1`
+
+Use este caminho quando quiser pegar exatamente a versão com 73 ferramentas e documentação atualizada:
+
+```bat
+git clone -b mcp-1.1 https://github.com/tgzx/MCP-ChatGPT.git "MCP ChatGPT"
+cd /d "MCP ChatGPT"
+install-deps.cmd
+```
+
+Depois valide:
+
+```bat
+doctor.cmd
+```
+
+Resultado esperado: JSON com `ok: true`, `version: 1.1.0` e `toolCount: 73.
+
 ## Instalação a partir de ZIP em outro computador
 
 ### 1. Descompactar o projeto
@@ -233,22 +262,25 @@ Resultado esperado no log:
 🟢 tunnel-client started
 ```
 
-### 10. Criar o app/conector no ChatGPT
+### 10. Criar ou vincular o app/conector no ChatGPT
 
-No ChatGPT Web:
+No ChatGPT Web, use a área de Apps/Connectors disponível na sua conta. O caminho pode variar conforme idioma, plano e rollout, mas o fluxo esperado é:
 
 ```txt
 Settings
-→ Aplicativos / Connectors
-→ Criar aplicativo / Custom connector
-→ Conexão: Túnel
-→ Informar o tunnel_id
-→ Sem autenticação
-→ Marcar ciência do risco
-→ Criar
+→ Apps / Connectors
+→ Create / Criar app ou Custom connector
+→ Conexão: Tunnel
+→ Informar o mesmo tunnel_id criado na OpenAI Platform
+→ Autenticação do app: sem autenticação, quando o acesso já estiver protegido pelo tunnel/local machine
+→ Marcar ciência do risco quando a UI pedir
+→ Scan Tools / Criar
 ```
 
-Se tudo estiver certo, o ChatGPT vai fazer scan das ferramentas e exibir as actions.
+Se tudo estiver certo, o ChatGPT vai escanear as ferramentas e exibir as actions do MCP. Para MCP 1.1, o esperado é descobrir 73 ferramentas.
+
+Quando alterar ferramentas depois, reinicie o servidor/tunnel e use o recurso de Scan Tools / Refresh / recriar app conforme a UI permitir. Algumas contas/workspaces podem manter um snapshot das actions aprovadas, então novas ferramentas ou mudanças de schema podem não aparecer até nova revisão/atualização do app/conector.
+
 ## Teste inicial pelo ChatGPT
 
 Com `tunnel-run.cmd` aberto, peça no chat:
@@ -415,12 +447,13 @@ tunnel-run.cmd
 10. Testar list_directory/read_file.
 ```
 
-## Estado validado neste PC
+## Estado validado
 
-- Profile: `mcp-chatgpt-full-pc-dev`.
-- Tunnel ID: `tunnel_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`.
-- Connector/App: `PC Controller`.
-- Status: conectado em modo desenvolvedor.
+- Profile local: `mcp-chatgpt-full-pc-dev`.
+- Tunnel ID de exemplo: `tunnel_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`.
+- Connector/App usado no teste: `PC Controller`.
+- Fluxo validado: tunnel criado na OpenAI Platform, API key usada localmente como `CONTROL_PLANE_API_KEY`, app/conector vinculado no ChatGPT e servidor MCP local exposto pelo `tunnel-client.exe`.
+- O MCP não foi deployado na OpenAI; ele continuou rodando localmente.
 - Ferramentas descobertas pelo ChatGPT: sim.
 - Teste real: `list_directory` funcionou.
 
