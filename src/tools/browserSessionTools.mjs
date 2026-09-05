@@ -147,6 +147,7 @@ async function collectSnapshot(page, options) {
       const role = String(element.getAttribute("role") || "").toLowerCase();
       const tabIndex = element.getAttribute("tabindex");
       return ["a", "button", "summary", "select"].includes(tag) ||
+        (tag === "input" && ["checkbox", "radio", "button", "submit", "reset"].includes(String(element.getAttribute("type") || "").toLowerCase())) ||
         ["button", "link", "menuitem", "tab", "option", "checkbox", "radio"].includes(role) ||
         element.hasAttribute("onclick") ||
         (tabIndex !== null && tabIndex !== "-1");
@@ -451,12 +452,10 @@ export function registerBrowserSessionTools(server, context) {
     },
     async ({ sessionId, direction, amount }) => {
       const session = getBrowserSession(sessionId);
-      const key = direction === "up" ? "PageUp" : direction === "down" ? "PageDown" : direction === "left" ? "Home" : "End";
-      const times = Math.max(1, Math.ceil(amount / 700));
-      for (let index = 0; index < times; index += 1) {
-        await session.page.keyboard.press(key);
-      }
-      return jsonResult({ sessionId, ok: true, direction, amount, key, times });
+      const deltaX = direction === "left" ? -amount : direction === "right" ? amount : 0;
+      const deltaY = direction === "up" ? -amount : direction === "down" ? amount : 0;
+      await session.page.mouse.wheel(deltaX, deltaY);
+      return jsonResult({ sessionId, ok: true, direction, amount, deltaX, deltaY });
     }
   );
 

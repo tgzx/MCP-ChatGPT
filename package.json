@@ -1,6 +1,6 @@
 {
   "name": "mcp-chatgpt-full-pc-dev",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "private": true,
   "description": "MCP local para ChatGPT controlar PC com terminal, arquivos, processos e screenshots headless.",
@@ -13,6 +13,9 @@
     "start": "node src/app.mjs",
     "doctor": "node src/app.mjs --doctor",
     "install-browsers": "npx playwright install chromium",
-    "check": "node --check src/app.mjs"
+    "check": "node scripts/check.mjs",
+    "test": "node --test tests/semantic-tools.test.mjs",
+    "test:local": "node scripts/test-local.mjs",
+    "test:tools": "node tests/isolated-tools.mjs"
   }
 }

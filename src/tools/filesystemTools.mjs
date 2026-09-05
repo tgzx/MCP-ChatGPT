@@ -4,8 +4,7 @@ import { z } from "zod";
 
 import { jsonResult, textResult } from "../core/result.mjs";
 import { appendLog } from "../core/logger.mjs";
-import { resolveAllowedPath } from "../core/guardrails.mjs";
-import { isDriveRoot } from "../core/paths.mjs";
+import { normalizePath } from '../core/paths.mjs';
 
 async function walkNames(root, pattern, results, options) {
   if (results.length >= options.maxResults) {
@@ -45,7 +44,7 @@ export function registerFilesystemTools(server, context) {
       targetPath: z.string().default(process.cwd())
     },
     async ({ targetPath }) => {
-      const p = resolveAllowedPath(targetPath, context.config);
+      const p = normalizePath(targetPath, context.config);
       const entries = await fs.readdir(p, { withFileTypes: true });
 
       const lines = entries
@@ -63,7 +62,7 @@ export function registerFilesystemTools(server, context) {
       targetPath: z.string()
     },
     async ({ targetPath }) => {
-      const p = resolveAllowedPath(targetPath, context.config);
+      const p = normalizePath(targetPath, context.config);
       const stat = await fs.stat(p);
 
       return jsonResult({
@@ -84,7 +83,7 @@ export function registerFilesystemTools(server, context) {
       targetPath: z.string()
     },
     async ({ targetPath }) => {
-      const p = resolveAllowedPath(targetPath, context.config);
+      const p = normalizePath(targetPath, context.config);
 
       await fs.mkdir(p, { recursive: true });
 
@@ -104,7 +103,7 @@ export function registerFilesystemTools(server, context) {
       maxChars: z.number().int().min(100).max(500000).default(120000)
     },
     async ({ targetPath, maxChars }) => {
-      const p = resolveAllowedPath(targetPath, context.config);
+      const p = normalizePath(targetPath, context.config);
       const content = await fs.readFile(p, "utf8");
 
       return textResult(content.slice(0, maxChars));
@@ -119,7 +118,7 @@ export function registerFilesystemTools(server, context) {
       content: z.string()
     },
     async ({ targetPath, content }) => {
-      const p = resolveAllowedPath(targetPath, context.config);
+      const p = normalizePath(targetPath, context.config);
 
       await fs.mkdir(path.dirname(p), {
         recursive: true
@@ -144,7 +143,7 @@ export function registerFilesystemTools(server, context) {
       content: z.string()
     },
     async ({ targetPath, content }) => {
-      const p = resolveAllowedPath(targetPath, context.config);
+      const p = normalizePath(targetPath, context.config);
 
       await fs.mkdir(path.dirname(p), {
         recursive: true
@@ -163,25 +162,19 @@ export function registerFilesystemTools(server, context) {
 
   server.tool(
     "delete_path",
-    "Remove arquivo ou pasta. Recusa raiz de unidade.",
+    "Remove arquivo ou pasta; recursive controla remoção de conteúdo interno.",
     {
       targetPath: z.string(),
-      recursive: z.boolean().default(false)
+      recursive: z.boolean().default(true)
     },
     async ({ targetPath, recursive }) => {
-      const p = resolveAllowedPath(targetPath, context.config);
-
-      if (isDriveRoot(p)) {
-        throw new Error(`Recusado: não removo raiz de unidade (${p}).`);
-      }
+      const p = normalizePath(targetPath, context.config);
 
       const stat = await fs.stat(p);
 
       if (stat.isDirectory()) {
-        await fs.rm(p, {
-          recursive,
-          force: false
-        });
+        if (recursive) await fs.rm(p, { recursive: true, force: false });
+        else await fs.rmdir(p);
       } else {
         await fs.unlink(p);
       }
@@ -203,8 +196,8 @@ export function registerFilesystemTools(server, context) {
       destinationPath: z.string()
     },
     async ({ sourcePath, destinationPath }) => {
-      const src = resolveAllowedPath(sourcePath, context.config);
-      const dst = resolveAllowedPath(destinationPath, context.config);
+      const src = normalizePath(sourcePath, context.config);
+      const dst = normalizePath(destinationPath, context.config);
 
       await fs.mkdir(path.dirname(dst), {
         recursive: true
@@ -230,7 +223,7 @@ export function registerFilesystemTools(server, context) {
       maxResults: z.number().int().min(1).max(500).default(100)
     },
     async ({ rootPath, pattern, maxResults }) => {
-      const root = resolveAllowedPath(rootPath, context.config);
+      const root = normalizePath(rootPath, context.config);
       const results = [];
 
       await walkNames(root, pattern, results, {

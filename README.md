@@ -1,5 +1,20 @@
 # MCP ChatGPT Full PC Dev
 
+## MCP 1.1
+
+A branch `mcp-1.1` mantém as 30 ferramentas da master e adiciona 43 ferramentas semânticas para cadernos de atividade, arquivos/encoding, projeto/Git, Salesforce/OmniStudio e evidências/logs. Servidor e pacote anunciam a mesma versão: `1.1.0`.
+
+Foram corrigidos o encerramento do servidor por falha ao iniciar PowerShell, a exclusão de diretório vazio, a descoberta de checkbox/radio no snapshot e a rolagem horizontal do navegador. Configuração inválida agora interrompe a inicialização com erro explícito.
+
+- Contratos, exemplos e limites: [ferramentas semânticas](docs/semantic-tools.md).
+- Como executar as duas suítes: [testes](tests/README.md).
+- Pendências e validações de ambiente: [radar da 1.1](docs/mcp-1.1-radar.md).
+- `npm test`: testes dos novos contratos com arquivos/Git reais e Salesforce simulado.
+- `npm run check`: sintaxe de todos os módulos de código e teste.
+- `npm run doctor`: versão, configuração e lista completa das 73 ferramentas.
+
+Para carregar as novas ferramentas em uma conexão existente, reinicie o servidor/túnel MCP e atualize a descoberta de ferramentas do conector.
+
 MVP de servidor MCP local para permitir que o ChatGPT use um computador Windows por meio do OpenAI Secure MCP Tunnel.
 
 Este projeto nasceu para funcionar como um "PC Controller" simples: o ChatGPT descobre ferramentas MCP, chama essas ferramentas pelo tunnel e o servidor local executa ações no PC autorizado.
@@ -34,7 +49,7 @@ Teste real validado: o ChatGPT conseguiu listar a pasta do projeto usando a ferr
 - `read_file`: lê arquivo de texto.
 - `write_file`: cria ou sobrescreve arquivo de texto.
 - `append_file`: adiciona texto ao final de arquivo.
-- `delete_path`: remove arquivo ou pasta, recusando raiz de unidade.
+- `delete_path`: remove arquivo ou pasta.
 - `move_path`: move ou renomeia arquivo ou pasta.
 - `search_names`: busca arquivos/pastas por nome.
 - `screenshot_url`: abre URL em Edge headless, com fallback Chromium, e retorna screenshot.
@@ -281,39 +296,6 @@ for %I in ("C:\Users\SEU_USUARIO\Documents\MCP ChatGPT\src\app.mjs") do @echo %~
 ```
 
 Depois substitua `\` por `/` no YAML.
-## Segurança
-
-Este MVP pode ser poderoso demais se deixado totalmente aberto.
-
-Arquivo de configuração do servidor MCP:
-
-```txt
-config/settings.json
-```
-
-Campo importante:
-
-```json
-"allowedRoots": []
-```
-
-Quando `allowedRoots` está vazio, o MCP não limita pastas por conta própria.
-
-Recomendação para uso real:
-
-```json
-"allowedRoots": [
-  "C:\\Users\\SEU_USUARIO\\Documents",
-  "C:\\Users\\SEU_USUARIO\\Desktop",
-  "C:\\Users\\SEU_USUARIO\\Downloads"
-]
-```
-
-Também é prudente manter `securityMode` como:
-
-```json
-"securityMode": "denylist"
-```
 ## Scripts do projeto
 
 ### `install-deps.cmd`

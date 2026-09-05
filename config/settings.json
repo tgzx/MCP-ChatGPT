@@ -1,7 +1,5 @@
 {
   "profileName": "mcp-chatgpt-full-pc-dev",
-  "securityMode": "denylist",
-  "allowedRoots": [],
   "maxCommandTimeoutMs": 300000,
   "defaultCommandTimeoutMs": 60000,
   "maxOutputChars": 120000,
@@ -21,7 +19,5 @@
   },
   "search": {
     "skipDirs": ["node_modules", ".git", ".sfdx", ".sf", "dist", "build", ".next", ".angular"]
-  },
-  "blockedTokens": [],
-  "blockedRegex": []
+  }
 }

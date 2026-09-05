@@ -3,8 +3,6 @@ import { SETTINGS_PATH } from "./paths.mjs";
 
 const DEFAULT_CONFIG = {
   profileName: "mcp-chatgpt-full-pc-dev",
-  securityMode: "denylist",
-  allowedRoots: [],
   maxCommandTimeoutMs: 300000,
   defaultCommandTimeoutMs: 60000,
   maxOutputChars: 120000,
@@ -24,15 +22,14 @@ const DEFAULT_CONFIG = {
   },
   search: {
     skipDirs: ["node_modules", ".git", ".sfdx", ".sf", "dist", "build", ".next", ".angular"]
-  },
-  blockedTokens: [],
-  blockedRegex: []
+  }
 };
 
 export async function loadConfig() {
   try {
-    const raw = await fs.readFile(SETTINGS_PATH, "utf8");
+    const raw = await fs.readFile(process.env.MCP_SETTINGS_PATH || SETTINGS_PATH, "utf8");
     const userConfig = JSON.parse(raw);
+    if (!userConfig || typeof userConfig !== 'object' || Array.isArray(userConfig)) throw new Error('settings.json deve conter um objeto.');
 
     return {
       ...DEFAULT_CONFIG,
@@ -50,7 +47,8 @@ export async function loadConfig() {
         ...(userConfig.search || {})
       }
     };
-  } catch {
-    return DEFAULT_CONFIG;
+  } catch (error) {
+    if (error.code === 'ENOENT' && !process.env.MCP_SETTINGS_PATH) return DEFAULT_CONFIG;
+    throw new Error(`Configuração MCP inválida ou indisponível: ${error.message}`);
   }
 }

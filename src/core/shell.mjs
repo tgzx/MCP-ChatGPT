@@ -1,17 +1,15 @@
 import { spawn } from "node:child_process";
 import { appendLog } from "./logger.mjs";
-import { assertCommandAllowed, resolveAllowedPath } from "./guardrails.mjs";
+import { normalizePath } from './paths.mjs';
 
 export async function runShellCommand(command, options = {}) {
   const config = options.config || {};
-  const cwd = resolveAllowedPath(options.cwd || process.cwd(), config);
+  const cwd = normalizePath(options.cwd || process.cwd());
 
   const timeoutMs = Math.min(
     Number(options.timeoutMs || config.defaultCommandTimeoutMs || 60000),
     Number(config.maxCommandTimeoutMs || 300000)
   );
-
-  assertCommandAllowed(command, config);
 
   await appendLog("ps", {
     cwd,
@@ -26,7 +24,7 @@ export async function runShellCommand(command, options = {}) {
 
   const windowsHide = config.shell?.windowsHide !== false;
 
-  return await new Promise(resolve => {
+  return await new Promise((resolve, reject) => {
     const child = spawn(shellCommand, shellArgs, {
       cwd,
       windowsHide
@@ -43,6 +41,11 @@ export async function runShellCommand(command, options = {}) {
         stderr: stderr + `\nTimeout após ${timeoutMs}ms.`
       });
     }, timeoutMs);
+
+    child.once("error", error => {
+      clearTimeout(timer);
+      reject(new Error(`Falha ao iniciar shell em ${cwd}: ${error.message}`));
+    });
 
     child.stdout.on("data", data => {
       stdout += data.toString();

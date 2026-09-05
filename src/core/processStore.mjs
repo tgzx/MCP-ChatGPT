@@ -1,14 +1,12 @@
 import { spawn } from "node:child_process";
 import { appendLog } from "./logger.mjs";
-import { assertCommandAllowed, resolveAllowedPath } from "./guardrails.mjs";
+import { normalizePath } from './paths.mjs';
 
 const sessions = new Map();
 
 export async function startShellProcess(command, options = {}) {
   const config = options.config || {};
-  const cwd = resolveAllowedPath(options.cwd || process.cwd(), config);
-
-  assertCommandAllowed(command, config);
+  const cwd = normalizePath(options.cwd || process.cwd());
 
   await appendLog("start_ps", {
     cwd,
@@ -27,6 +25,10 @@ export async function startShellProcess(command, options = {}) {
     windowsHide
   });
 
+  await new Promise((resolve, reject) => {
+    child.once("spawn", resolve);
+    child.once("error", reject);
+  });
   const sessionId = String(child.pid);
 
   const session = {

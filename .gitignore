@@ -27,6 +27,7 @@ Thumbs.db
 .idea/
 
 # Temporary files
+/work/
 *.tmp
 *.bak
 PLANEJAMENTO.md 

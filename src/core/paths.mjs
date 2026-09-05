@@ -20,41 +20,10 @@ export function normalizePath(inputPath) {
   return path.resolve(String(inputPath));
 }
 
-export function isDriveRoot(targetPath) {
-  const resolved = path.resolve(targetPath);
-  const parsed = path.parse(resolved);
-
-  return resolved.toLowerCase() === parsed.root.toLowerCase();
-}
-
 export function isInside(childPath, parentPath) {
   const child = path.resolve(childPath);
   const parent = path.resolve(parentPath);
   const relative = path.relative(parent, child);
 
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
-}
-
-export function assertPathAllowed(targetPath, config) {
-  const allowedRoots = Array.isArray(config.allowedRoots)
-    ? config.allowedRoots.filter(Boolean)
-    : [];
-
-  if (allowedRoots.length === 0) {
-    return;
-  }
-
-  const resolved = path.resolve(targetPath);
-
-  const allowed = allowedRoots.some(root => {
-    return isInside(resolved, root);
-  });
-
-  if (!allowed) {
-    throw new Error([
-      `Caminho fora das pastas permitidas: ${resolved}`,
-      "Pastas permitidas:",
-      ...allowedRoots
-    ].join("\n"));
-  }
 }

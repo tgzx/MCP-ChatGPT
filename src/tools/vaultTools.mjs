@@ -1,0 +1,51 @@
+import { z } from 'zod';
+import { semanticTool, resolvePath, readText, readLineRange, exists } from '../core/semantic.mjs';
+import { resolveVault, activity, activityFile, activityFiles, selectedActivityFile, appendActivity, findActivities, createActivity } from '../core/activities.mjs';
+
+export const destination = { activityId: z.string().optional(), subactivityId: z.string().optional() };
+const range = { mode: z.enum(['full', 'range']).optional(), startLine: z.number().int().min(1).optional(), lineCount: z.number().int().min(1).max(10000).optional(), maxChars: z.number().int().min(100).max(500000).default(120000) };
+async function readSelected(p, input) {
+  if (input.mode !== 'full' && (input.mode === 'range' || input.startLine !== undefined || input.lineCount !== undefined)) return readLineRange(p, input);
+  return sliceText(await readText(p), { ...input, mode: 'full', startLine: 1 });
+}
+function sliceText(content, input) {
+  const lines = content.split(/\r?\n/);
+  const ranged = input.mode === 'range' || input.startLine > 1;
+  const start = ranged ? input.startLine - 1 : 0;
+  const selected = ranged ? lines.slice(start, start + input.lineCount).join('\n') : content;
+  const text = selected.slice(0, input.maxChars);
+  const consumedLines = text ? text.split('\n').length : 0;
+  const truncated = selected.length > text.length;
+  return { content: text, totalLines: lines.length, startLine: start + 1, hasBefore: start > 0, hasAfter: truncated || start + consumedLines < lines.length, truncated, nextLine: truncated ? start + consumedLines : start + consumedLines + 1, continuationNote: truncated ? 'Retome em nextLine; a última linha pode se repetir. Aumente maxChars se uma única linha exceder o limite.' : null };
+}
+export function registerVaultTools(server, { config }) {
+  const tool = (name, description, schema, fn) => semanticTool(server, `vault_${name}`, description, schema, fn, ['list_directory', 'read_file', 'write_file', 'ps']);
+  tool('resolve', 'Resolve Documents nativo e raízes do vault/cadernos; não varre nem cria memórias.', {}, () => resolveVault(config));
+  tool('read_preinstruction', 'Lê somente a pré-instrução, completa ou por linhas.', range, async input => {
+    const { preinstructionPath } = await resolveVault(config);
+    await resolvePath(preinstructionPath);
+    return { path: preinstructionPath, ...await readSelected(preinstructionPath, input) };
+  });
+  tool('find_activity', 'Busca atividades por metadados e opcionalmente conteúdo; não escreve.', { query: z.string().default(''), top: z.number().int().min(1).max(100).default(20), status: z.array(z.string()).default([]), tags: z.array(z.string()).default([]), card: z.string().optional(), includeContent: z.boolean().default(false) }, input => findActivities(config, input));
+  const create = { title: z.string().min(1).max(200), objective: z.string().min(1).max(10000), slug: z.string().optional(), mode: z.string().default('planning'), tags: z.array(z.string()).default([]), card: z.string().optional() };
+  tool('create_activity', 'Cria um caderno UTF-8 com ID próprio.', create, input => createActivity(config, input));
+  tool('create_subactivity', 'Cria rodada dentro do parent e registra vínculo no metadado.', { ...create, parentActivityId: z.string().min(1) }, input => createActivity(config, input, input.parentActivityId));
+  tool('resume_activity', 'Retorna contexto de atividade existente sem alterar arquivos.', { ...destination, include: z.array(z.enum(['summary', 'plan', 'lastProgress', 'openDecisions'])).default(['summary', 'plan', 'lastProgress', 'openDecisions']) }, async input => {
+    const a = await activity(config, input); const context = {};
+    for (const key of input.include) {
+      const { path, file } = await selectedActivityFile(config, input, activityFiles[key]);
+      if (await exists(path)) { const text = await readText(path); context[key] = { sourceFile: file, content: key === 'lastProgress' ? text.slice(-20000) : text.slice(0, 20000), truncated: text.length > 20000 }; }
+      else context[key] = { missing: true, expectedFile: activityFiles[key] };
+    }
+    return { activity: a, context };
+  });
+  tool('read_activity_file', 'Lê arquivo explícito de uma atividade com indicadores de continuação.', { ...destination, file: z.string(), ...range }, async input => {
+    const { path } = await activityFile(config, input, input.file);
+    return { path, ...await readSelected(path, input) };
+  });
+  for (const kind of ['progress', 'discovery', 'decision']) tool(`append_${kind}`, 'Acrescenta registro com timestamp na atividade indicada.', { ...destination, text: z.string().min(1).max(100000) }, input => appendActivity(config, input, kind === 'progress' ? activityFiles.lastProgress : activityFiles.openDecisions, `**${kind}**\n\n${input.text}`));
+  tool('link_reference', 'Registra referência e motivo sem copiar o caderno consultado.', { ...destination, referencedActivityId: z.string().min(1), reason: z.string().min(1).max(10000) }, async input => {
+    const referenced = await activity(config, { activityId: input.referencedActivityId });
+    return appendActivity(config, input, activityFiles.references, `Referência: ${referenced.activityId}\nCaminho: ${referenced.path}\nMotivo: ${input.reason}`);
+  });
+}
