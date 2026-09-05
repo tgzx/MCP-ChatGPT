@@ -60,6 +60,56 @@ test('vault resolves explicit OneDrive root and reads only preinstruction with r
   const read = await c.call('vault_read_preinstruction', { mode: 'range', startLine: 2, lineCount: 1 }); assert.equal(read.content, 'linha 2'); assert.equal(read.hasBefore, true); assert.equal(read.hasAfter, true);
   assert.equal((await c.call('vault_read_preinstruction')).content, 'Instrução\nlinha 2\nlinha 3');
 });
+test('vault bootstrap doctor/plan/ensure/apply uses isolated fixtures and preserves existing files', async t => {
+  const c = await fixture(t);
+  await fs.rm(c.documents, { recursive: true, force: true });
+  await fs.mkdir(c.documents, { recursive: true });
+
+  const missing = await c.call('vault_doctor');
+  assert.equal(missing.health, 'missing');
+  assert.equal(missing.canRepair, true);
+  assert.ok(missing.missing.some(i => i.relativePath.endsWith('AI_Memory_Vault/00_INDEX.md')));
+
+  const plan = await c.call('vault_bootstrap_plan');
+  assert.equal(plan.willOverwrite, false);
+  assert.equal(plan.canApply, true);
+  assert.ok(plan.counts.createDirectory > 0);
+  assert.ok(plan.counts.createFile > 0);
+  await assert.rejects(fs.stat(path.join(c.documents, 'AI_Planejamento_de_Trabalho')), { code: 'ENOENT' });
+
+  const denied = await c.raw('vault_bootstrap_apply', { approval: 'NO' });
+  assert.equal(denied.reason, 'vault_bootstrap_approval_required');
+  await assert.rejects(fs.stat(path.join(c.documents, 'AI_Memory_Vault')), { code: 'ENOENT' });
+
+  const ensured = await c.call('vault_ensure_structure');
+  assert.equal(ensured.after.health, 'healthy');
+  assert.ok(ensured.result.created.some(i => i.path.endsWith('VAULT_ID.md')));
+  const rootIndex = path.join(c.documents, 'AI_Memory_Vault', '00_INDEX.md');
+  const rootBefore = await fs.readFile(rootIndex, 'utf8');
+
+  const again = await c.call('vault_ensure_structure');
+  assert.equal(again.idempotent, true);
+  assert.equal(again.result.created.length, 0);
+  assert.equal(await fs.readFile(rootIndex, 'utf8'), rootBefore);
+
+  const applied = await c.call('vault_bootstrap_apply', { approval: 'APPLY_VAULT_BOOTSTRAP' });
+  assert.equal(applied.after.health, 'healthy');
+  assert.equal(applied.result.created.length, 0);
+});
+
+test('vault bootstrap reports degraded partial vault and full activity template extends existing tools', async t => {
+  const c = await fixture(t);
+  const diagnostic = await c.call('vault_doctor');
+  assert.equal(diagnostic.health, 'degraded');
+  assert.ok(diagnostic.missing.some(i => i.relativePath.endsWith('AI_Planejamento_de_Trabalho/INDEX.md')));
+
+  const full = await c.call('vault_create_activity', { title: 'Atividade full', objective: 'Criar caderno completo', template: 'full' });
+  assert.equal(full.template, 'full');
+  assert.ok(full.files.includes('06_VALIDACOES.md'));
+  assert.ok(full.files.includes('07_BACKLOG.md'));
+  assert.match(await fs.readFile(path.join(full.path, '06_VALIDACOES.md'), 'utf8'), /Atividade full/);
+});
+
 test('activity creation assigns distinct IDs for repeated titles and supports metadata filters', async t => {
   const c = await fixture(t); const a = await create(c); const another = await create(c);
   assert.notEqual(a.activityId, another.activityId);
@@ -117,7 +167,7 @@ test('JSON read/write validation and encoding detection/mojibake scans', async t
   const c = await fixture(t); const p = c.p('value.json'); await c.call('file_write_json_pretty', { path: p, value: { ação: 1 } }); assert.deepEqual((await c.call('file_read_json', { path: p })).value, { ação: 1 });
   await c.call('file_write_json_pretty', { path: p, value: { changed: true } }); assert.deepEqual(JSON.parse(await fs.readFile(p, 'utf8')), { changed: true });
   assert.equal((await c.call('encoding_detect', { path: p })).encoding, 'utf-8');
-  await fs.writeFile(c.p('bad.md'), 'aÃ§Ã£o\nnormal ação'); const check = await c.call('encoding_check_mojibake', { path: c.p('bad.md') }); assert.equal(check.total, 1); assert.equal(check.issues[0].line, 1);
+  const mojibake = Buffer.from('ação', 'utf8').toString('latin1'); await fs.writeFile(c.p('bad.md'), `${mojibake}\nnormal ação`); const check = await c.call('encoding_check_mojibake', { path: c.p('bad.md') }); assert.equal(check.total, 1); assert.equal(check.issues[0].line, 1);
   await fs.writeFile(c.p('binary.md'), Buffer.from([0xff, 0x00, 0xf0])); assert.equal((await c.call('encoding_detect', { path: c.p('binary.md') })).encoding, 'unknown-or-binary');
   const scan = await c.call('encoding_scan_folder_mojibake', { root: c.dir }); assert.equal(scan.matches.length, 1); assert.ok(scan.skipped.some(p => p.includes('binary.md')));
 });
@@ -263,22 +313,22 @@ test('tool schemas expose operational arguments', async t => {
 });
 test('all semantic tool names have an exercised contract', { skip: process.env.MCP_TEST_TRANSPORT === 'stdio' }, () => {
   const semantic = toolNames.filter(n => /^(vault_|file_|encoding_|project_|sf_|evidence_|log_)/.test(n));
-  assert.equal(semantic.length, 43);
+  assert.equal(semantic.length, 47);
   assert.deepEqual(semantic.filter(n => !tested.has(n)), []);
 });
 
-test('local stdio coverage includes all 32 non-Salesforce semantic tools', { skip: process.env.MCP_TEST_TRANSPORT !== 'stdio' }, () => {
+test('local stdio coverage includes all 36 non-Salesforce semantic tools', { skip: process.env.MCP_TEST_TRANSPORT !== 'stdio' }, () => {
   const local = toolNames.filter(n => /^(vault_|file_|encoding_|project_|evidence_|log_)/.test(n));
-  assert.equal(local.length, 32);
+  assert.equal(local.length, 36);
   assert.deepEqual(local.filter(n => !tested.has(n)), []);
 });
-test('stdio server exposes all 73 tools and executes semantic calls with isolated config', async t => {
+test('stdio server exposes all 77 tools and executes semantic calls with isolated config', async t => {
   const dir = await fs.mkdtemp(path.join(runRoot, 'stdio-')); const configPath = path.join(dir, 'settings.json');
   await fs.writeFile(configPath, JSON.stringify({ allowedRoots: [dir], semantic: { documentsPath: dir } }));
   const transport = new StdioClientTransport({ command: process.execPath, args: [path.resolve('src/app.mjs')], cwd: process.cwd(), env: { ...process.env, MCP_SETTINGS_PATH: configPath }, stderr: 'pipe' });
   const client = new Client({ name: 'stdio-semantic-test', version: '1.0.0' });
   t.after(() => client.close()); await client.connect(transport);
-  assert.equal((await client.listTools()).tools.length, 73);
+  assert.equal((await client.listTools()).tools.length, 77);
   const r = await client.callTool({ name: 'vault_resolve', arguments: {} }); assert.equal(JSON.parse(r.content[0].text).data.documentsPath, dir);
   const created = await client.callTool({ name: 'vault_create_activity', arguments: { title: 'stdio fixture', objective: 'Real stdio contract' } }); assert.equal(JSON.parse(created.content[0].text).ok, true);
 });

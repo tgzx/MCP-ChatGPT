@@ -8,6 +8,12 @@ export const activityFiles = {
   summary: '00_CONTROLE_ATIVIDADE.md', plan: '01_PLANO.md', lastProgress: '02_ANDAMENTO.md',
   openDecisions: '03_DECISOES_E_DESCOBERTAS.md', references: '04_REFERENCIAS.md', evidence: '05_EVIDENCIAS.md'
 };
+const activityTemplateFiles = {
+  full: {
+    validations: '06_VALIDACOES.md',
+    backlog: '07_BACKLOG.md'
+  }
+};
 const documentsCache = new WeakMap();
 const legacyFiles = {
   '02_ANDAMENTO.md': ['08_ANDAMENTO.md'],
@@ -111,9 +117,12 @@ export async function createActivity(config, input, parentActivityId) {
     const dir = await resolvePath(path.join(container, name));
     const id = parent ? `${parent.activityId}/subatividades/${name}` : name;
     const timestamp = new Date().toISOString();
-    const metadata = { activityId: id, parentActivityId: parent?.activityId || null, title: input.title, objective: input.objective, summary: input.objective, mode: input.mode || 'planning', status: 'em andamento', tags: input.tags || [], card: input.card || null, createdAt: timestamp, updatedAt: timestamp, subactivities: [] };
+    const template = input.template || 'standard';
+    const extraFiles = activityTemplateFiles[template] || {};
+    const metadata = { activityId: id, parentActivityId: parent?.activityId || null, title: input.title, objective: input.objective, summary: input.objective, mode: input.mode || 'planning', status: 'em andamento', tags: input.tags || [], card: input.card || null, template, createdAt: timestamp, updatedAt: timestamp, subactivities: [] };
     await fs.mkdir(dir);
-    for (const [key, name] of Object.entries(activityFiles)) await fs.writeFile(path.join(dir, name), `# ${metadata.title} — ${key}\n\n${key === 'summary' ? metadata.objective : ''}\n`, { encoding: 'utf8', flag: 'wx' });
+    const filesToCreate = { ...activityFiles, ...extraFiles };
+    for (const [key, name] of Object.entries(filesToCreate)) await fs.writeFile(path.join(dir, name), `# ${metadata.title} — ${key}\n\n${key === 'summary' ? metadata.objective : ''}\n`, { encoding: 'utf8', flag: 'wx' });
     await fs.writeFile(path.join(dir, 'activity.json'), JSON.stringify(metadata, null, 2) + '\n', { flag: 'wx' });
     if (parent) {
       const { path: ignored, ...parentMetadata } = parent;
@@ -121,6 +130,6 @@ export async function createActivity(config, input, parentActivityId) {
       parentMetadata.updatedAt = timestamp;
       await atomicWrite(path.join(parent.path, 'activity.json'), JSON.stringify(parentMetadata, null, 2) + '\n');
     }
-    return { ...metadata, path: dir, files: ['activity.json', ...Object.values(activityFiles)] };
+    return { ...metadata, path: dir, files: ['activity.json', ...Object.values(filesToCreate)] };
   });
 }

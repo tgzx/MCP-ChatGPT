@@ -1,20 +1,26 @@
-# Ferramentas MCP 1.1
+# Ferramentas MCP 1.2
 
-O servidor publica 73 ferramentas: 30 de terminal/arquivos/browser e 43 semânticas. Os nomes e schemas completos estão disponíveis em tools/list e em `npm run doctor`.
+O servidor publica 77 ferramentas: 30 de terminal/arquivos/browser e 47 semânticas. Os nomes e schemas completos estão disponíveis em tools/list e em `npm run doctor`.
+
+A branch `mcp-1.2` mantém os contratos da `mcp-1.1` e adiciona a primeira fatia do bootstrap autossuficiente do vault: diagnóstico, plano dry-run, reparo idempotente e aplicação explícita sem sobrescrita.
 
 ## Chamada e resposta
 
 Cada ferramenta recebe os parâmetros da operação e devolve seu resultado. Ferramentas semânticas retornam JSON no formato `{ok,warnings,errors,data}`. Falhas retornam `isError=true`, motivo, mensagem e sugestões de ferramentas alternativas. Parâmetros incompatíveis com o schema são reportados pelo SDK.
 
-## Cadernos — 11 ferramentas
+## Cadernos e vault — 15 ferramentas
 
 | Ferramenta | Uso |
 |---|---|
 | vault_resolve | Resolve Documents, vault e diretório de atividades. |
+| vault_doctor | Diagnostica a estrutura mínima do vault/cadernos; somente leitura e sem reparo automático. |
+| vault_bootstrap_plan | Monta plano dry-run para criar/reparar a estrutura mínima do vault; somente leitura. |
+| vault_ensure_structure | Garante/repara a estrutura mínima do vault de forma idempotente, criando apenas itens ausentes. |
+| vault_bootstrap_apply | Aplica o bootstrap do vault após aprovação explícita, sem sobrescrever arquivos existentes. |
 | vault_read_preinstruction | Lê a pré-instrução inteira ou por linhas. |
 | vault_find_activity | Busca por título, tags, card, status ou conteúdo. |
-| vault_create_activity | Cria caderno com ID próprio; títulos repetidos geram IDs diferentes. |
-| vault_create_subactivity | Cria rodada vinculada ao parent. |
+| vault_create_activity | Cria caderno com ID próprio; títulos repetidos geram IDs diferentes. Aceita `template: "standard" | "full"`. |
+| vault_create_subactivity | Cria rodada vinculada ao parent. Aceita `template: "standard" | "full"`. |
 | vault_resume_activity | Retorna contexto e arquivos de atividade existente. |
 | vault_read_activity_file | Lê o arquivo indicado, completo ou por linhas. |
 | vault_append_progress | Acrescenta andamento com timestamp. |
@@ -23,6 +29,55 @@ Cada ferramenta recebe os parâmetros da operação e devolve seu resultado. Fer
 | vault_link_reference | Registra referência entre atividades. |
 
 `activityId` ou `subactivityId` identifica o caderno de destino. Quando ambos são fornecidos, `subactivityId` seleciona o destino. Não há atividade global implícita. Retomada e append reconhecem os nomes legados `08_ANDAMENTO.md` e `05_DECISOES_E_GUARDRAILS.md`.
+
+### Bootstrap autossuficiente do vault
+
+`vault_doctor` é somente leitura. Ele verifica a estrutura mínima do `AI_Memory_Vault` e do `AI_Planejamento_de_Trabalho`, incluindo índices, `90_SYSTEM`, `CHATGPT_PREINSTRUCTION.md`, `PROTOCOL.md`, `SCHEMA.md`, `VAULT_ID.md`, `CHANGELOG.md` e `01_PROFILE/forma-de-trabalhar.md`. O retorno classifica o estado como `healthy`, `missing`, `degraded` ou `blocked`.
+
+`vault_bootstrap_plan` também é somente leitura. Ele retorna ações planejadas como `create_directory`, `create_file`, `skip_existing` ou `conflict`, sempre com `willOverwrite: false`.
+
+`vault_ensure_structure` executa reparo idempotente para o dia a dia: cria apenas pastas/arquivos ausentes, preserva conteúdo existente e pode ser chamado repetidas vezes sem reescrever o que já existe.
+
+`vault_bootstrap_apply` é a aplicação explícita do bootstrap. Para evitar escrita acidental, exige `approval: "APPLY_VAULT_BOOTSTRAP"`. Mesmo aprovado, continua usando comportamento create-only e não sobrescreve arquivos existentes.
+
+Estrutura mínima gerenciada:
+
+```text
+<Documentos>\AI_Memory_Vault\
+  00_INDEX.md
+  01_PROFILE\
+    INDEX.md
+    forma-de-trabalhar.md
+  10_PROJECTS\
+    INDEX.md
+  20_TECH_PATTERNS\
+    INDEX.md
+  30_DOMAINS\
+    INDEX.md
+  80_MISC\
+    INDEX.md
+  90_SYSTEM\
+    INDEX.md
+    CHATGPT_PREINSTRUCTION.md
+    PROTOCOL.md
+    SCHEMA.md
+    VAULT_ID.md
+    CHANGELOG.md
+
+<Documentos>\AI_Planejamento_de_Trabalho\
+  INDEX.md
+```
+
+### Template opcional de atividade
+
+`vault_create_activity` e `vault_create_subactivity` mantêm o comportamento padrão quando `template` é omitido ou `standard`. Com `template: "full"`, além dos arquivos já existentes, o caderno recebe:
+
+```text
+06_VALIDACOES.md
+07_BACKLOG.md
+```
+
+Não foi criada uma ferramenta `vault_create_activity_from_template`, para evitar duplicação funcional com as tools já existentes.
 
 ## Arquivos/encoding — 9 ferramentas
 
@@ -90,6 +145,6 @@ Identificadores de processo/browser correspondem às sessões criadas pelo servi
 
 ## Testes
 
-`npm test`: contratos semânticos, arquivos/Git reais e executor Salesforce simulado. `npm run test:tools -- <scratch> <report.json>`: regressão das ferramentas originais via stdio. `npm run check`: sintaxe. `npm run doctor`: versão e descoberta.
+`npm test`: contratos semânticos, arquivos/Git reais e executor Salesforce simulado. `npm run test:local`: contratos locais via stdio real, com fixtures próprias e sem acesso a org Salesforce. `npm run test:tools -- <scratch> <report.json>`: regressão das ferramentas originais via stdio. `npm run check`: sintaxe. `npm run doctor`: versão e descoberta.
 
-A validação em org real e pelo túnel/conector está registrada em `docs/mcp-1.1-radar.md`.
+A validação em org real e pelo túnel/conector permanece registrada em `docs/mcp-1.1-radar.md`. A fatia de vault/bootstrap da `mcp-1.2` foi desenhada para ser validada localmente, sem criar registros, metadata ou código em org Salesforce.

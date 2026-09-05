@@ -1,4 +1,4 @@
-# Tunnel OpenAI — setup local MCP 1.1
+# Tunnel OpenAI — setup local MCP 1.2
 
 Este arquivo é o guia focado no Secure MCP Tunnel. Para instalação completa do projeto, use primeiro o `README.md`.
 
@@ -12,17 +12,18 @@ ChatGPT
 → Secure MCP Tunnel
 → tunnel-client.exe rodando no PC
 → servidor MCP local em Node.js via stdio
-→ 73 ferramentas do MCP 1.1
+→ 77 ferramentas do MCP 1.2
 ```
 
-## O que este projeto expõe na branch `mcp-1.1`
+## O que este projeto expõe na branch `mcp-1.2`
 
-Servidor MCP local em Node.js via stdio, versão `1.1.0`, com 73 ferramentas:
+Servidor MCP local em Node.js via stdio, versão `1.2.0`, com 77 ferramentas:
 
 - terminal/processos;
 - arquivos e pastas;
 - browser Playwright persistente;
 - vault/cadernos vivos;
+- bootstrap autossuficiente do vault (`vault_doctor`, `vault_bootstrap_plan`, `vault_ensure_structure`, `vault_bootstrap_apply`);
 - busca/patch/diff/JSON/encoding/mojibake;
 - projeto/Git;
 - Salesforce/OmniStudio;
@@ -34,7 +35,7 @@ Valide a contagem com:
 doctor.cmd
 ```
 
-Resultado esperado: `ok: true`, `version: 1.1.0` e `toolCount: 73`.
+Resultado esperado: `ok: true`, `version: 1.2.0` e `toolCount: 77`.
 
 ## Arquivos principais
 
@@ -188,7 +189,7 @@ api_key: "env:CONTROL_PLANE_API_KEY"
 ### Nenhuma ferramenta aparece no ChatGPT
 
 - Confirme que `tunnel-run.cmd` está aberto.
-- Confirme que `doctor.cmd` retorna `toolCount: 73`.
+- Confirme que `doctor.cmd` retorna `toolCount: 77`.
 - Faça Scan Tools / Refresh / recrie o app, conforme a UI permitir.
 - Confirme se o `tunnel_id` do app é o mesmo do profile YAML.
 
@@ -222,4 +223,4 @@ Troque para uma porta livre ou encerre o processo antigo do tunnel.
 
 ## Arquivos locais/legados
 
-`PLANEJAMENTO.md` e `checklist.txt` podem existir na pasta local como material de apoio ou rascunho antigo. Para instalar e configurar o MCP 1.1, use `README.md` e este `TUNNEL_SETUP.md`.
+`PLANEJAMENTO.md` e `checklist.txt` podem existir na pasta local como material de apoio ou rascunho antigo. Para instalar e configurar o MCP 1.2, use `README.md` e este `TUNNEL_SETUP.md`.

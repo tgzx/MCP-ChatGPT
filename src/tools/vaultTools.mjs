@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { semanticTool, resolvePath, readText, readLineRange, exists } from '../core/semantic.mjs';
 import { resolveVault, activity, activityFile, activityFiles, selectedActivityFile, appendActivity, findActivities, createActivity } from '../core/activities.mjs';
+import { diagnoseVault, planVaultBootstrap, ensureVaultStructure, applyVaultBootstrap } from '../core/vaultBootstrap.mjs';
 
 export const destination = { activityId: z.string().optional(), subactivityId: z.string().optional() };
 const range = { mode: z.enum(['full', 'range']).optional(), startLine: z.number().int().min(1).optional(), lineCount: z.number().int().min(1).max(10000).optional(), maxChars: z.number().int().min(100).max(500000).default(120000) };
@@ -21,13 +22,17 @@ function sliceText(content, input) {
 export function registerVaultTools(server, { config }) {
   const tool = (name, description, schema, fn) => semanticTool(server, `vault_${name}`, description, schema, fn, ['list_directory', 'read_file', 'write_file', 'ps']);
   tool('resolve', 'Resolve Documents nativo e raízes do vault/cadernos; não varre nem cria memórias.', {}, () => resolveVault(config));
+  tool('doctor', 'Diagnostica a estrutura mínima do vault/cadernos; somente leitura e sem reparo automático.', {}, () => diagnoseVault(config));
+  tool('bootstrap_plan', 'Monta plano dry-run para criar/reparar a estrutura mínima do vault; somente leitura.', {}, () => planVaultBootstrap(config));
+  tool('ensure_structure', 'Garante/repara a estrutura mínima do vault de forma idempotente, criando apenas itens ausentes.', {}, () => ensureVaultStructure(config));
+  tool('bootstrap_apply', 'Aplica o bootstrap do vault após aprovação explícita, sem sobrescrever arquivos existentes.', { approval: z.string().min(1) }, input => applyVaultBootstrap(config, input));
   tool('read_preinstruction', 'Lê somente a pré-instrução, completa ou por linhas.', range, async input => {
     const { preinstructionPath } = await resolveVault(config);
     await resolvePath(preinstructionPath);
     return { path: preinstructionPath, ...await readSelected(preinstructionPath, input) };
   });
   tool('find_activity', 'Busca atividades por metadados e opcionalmente conteúdo; não escreve.', { query: z.string().default(''), top: z.number().int().min(1).max(100).default(20), status: z.array(z.string()).default([]), tags: z.array(z.string()).default([]), card: z.string().optional(), includeContent: z.boolean().default(false) }, input => findActivities(config, input));
-  const create = { title: z.string().min(1).max(200), objective: z.string().min(1).max(10000), slug: z.string().optional(), mode: z.string().default('planning'), tags: z.array(z.string()).default([]), card: z.string().optional() };
+  const create = { title: z.string().min(1).max(200), objective: z.string().min(1).max(10000), slug: z.string().optional(), mode: z.string().default('planning'), tags: z.array(z.string()).default([]), card: z.string().optional(), template: z.enum(['standard', 'full']).default('standard') };
   tool('create_activity', 'Cria um caderno UTF-8 com ID próprio.', create, input => createActivity(config, input));
   tool('create_subactivity', 'Cria rodada dentro do parent e registra vínculo no metadado.', { ...create, parentActivityId: z.string().min(1) }, input => createActivity(config, input, input.parentActivityId));
   tool('resume_activity', 'Retorna contexto de atividade existente sem alterar arquivos.', { ...destination, include: z.array(z.enum(['summary', 'plan', 'lastProgress', 'openDecisions'])).default(['summary', 'plan', 'lastProgress', 'openDecisions']) }, async input => {
