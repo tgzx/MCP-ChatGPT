@@ -15,8 +15,8 @@ Novidades principais da 1.2:
 A branch `mcp-1.1` adicionou as ferramentas semânticas de cadernos, arquivos/encoding, projeto/Git, Salesforce/OmniStudio e evidências/logs. Também corrigiu encerramento por falha ao iniciar PowerShell, exclusão de diretório vazio, descoberta de checkbox/radio no snapshot e rolagem horizontal do navegador.
 
 - Contratos, exemplos e limites: [ferramentas semânticas](docs/semantic-tools.md).
-- Como executar as duas suítes: [testes](tests/README.md).
-- Pendências e validações de ambiente: [radar da 1.1](docs/mcp-1.1-radar.md).
+- Como executar as suítes de teste: [testes](tests/README.md).
+- Pendências e validações da versão atual: [radar da 1.2](docs/mcp-1.2-radar.md).
 - `npm test`: testes dos novos contratos com arquivos/Git reais e Salesforce simulado.
 - `npm run test:local`: contratos locais via stdio real, sem acessar org Salesforce.
 - `npm run check`: sintaxe de todos os módulos de código e teste.
@@ -55,21 +55,19 @@ Teste real validado: o ChatGPT conseguiu listar a pasta do projeto usando a ferr
 
 ## Ferramentas disponíveis
 
-- `ps`: executa comando PowerShell.
-- `start_ps`: inicia comando PowerShell longo em segundo plano.
-- `read_process`: lê stdout/stderr de processo iniciado por `start_ps`.
-- `stop_process`: encerra processo iniciado por `start_ps`.
-- `list_processes`: lista processos criados por `start_ps`.
-- `list_directory`: lista arquivos e pastas.
-- `get_file_info`: mostra metadados de arquivo ou pasta.
-- `create_directory`: cria pasta recursivamente.
-- `read_file`: lê arquivo de texto.
-- `write_file`: cria ou sobrescreve arquivo de texto.
-- `append_file`: adiciona texto ao final de arquivo.
-- `delete_path`: remove arquivo ou pasta.
-- `move_path`: move ou renomeia arquivo ou pasta.
-- `search_names`: busca arquivos/pastas por nome.
-- `screenshot_url`: abre URL em Edge headless, com fallback Chromium, e retorna screenshot.
+A `mcp-1.2` expõe 77 ferramentas. A lista completa com contratos e limites fica em `docs/semantic-tools.md` e também pode ser conferida por `npm run doctor`.
+
+Resumo por grupo:
+
+- terminal/processos;
+- arquivos e pastas;
+- browser Playwright persistente;
+- vault/cadernos vivos;
+- bootstrap autossuficiente do vault;
+- busca/patch/diff/JSON/encoding/mojibake;
+- projeto/Git;
+- Salesforce/OmniStudio;
+- evidências e logs.
 
 ## Estrutura principal
 

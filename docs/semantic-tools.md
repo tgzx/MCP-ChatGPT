@@ -147,4 +147,4 @@ Identificadores de processo/browser correspondem às sessões criadas pelo servi
 
 `npm test`: contratos semânticos, arquivos/Git reais e executor Salesforce simulado. `npm run test:local`: contratos locais via stdio real, com fixtures próprias e sem acesso a org Salesforce. `npm run test:tools -- <scratch> <report.json>`: regressão das ferramentas originais via stdio. `npm run check`: sintaxe. `npm run doctor`: versão e descoberta.
 
-A validação em org real e pelo túnel/conector permanece registrada em `docs/mcp-1.1-radar.md`. A fatia de vault/bootstrap da `mcp-1.2` foi desenhada para ser validada localmente, sem criar registros, metadata ou código em org Salesforce.
+As validações da `mcp-1.2` estão registradas em `docs/mcp-1.2-radar.md`. A fatia de vault/bootstrap foi desenhada para ser validada localmente, sem criar registros, metadata ou código em org Salesforce. As validações históricas da `mcp-1.1` permanecem em `docs/mcp-1.1-radar.md`.
