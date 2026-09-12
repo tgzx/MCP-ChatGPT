@@ -124,6 +124,28 @@ test('browser_cursor', 'enables moves and reports overlay status', async c => {
   const disabled = json(await c.call('browser_cursor', { sessionId: c.sid, action: 'disable' }));
   assert.equal(disabled.cursorEnabled, false);
 });
+test('browser_run_actions', 'executes planned batch for form-like screens', async c => {
+  await browser(c);
+  const r = json(await c.call('browser_run_actions', {
+    sessionId: c.sid,
+    pace: 'normal',
+    actions: [
+      { action: 'fill', selector: '#field', value: 'batch input' },
+      { action: 'select', selector: '#select', value: 'B' },
+      { action: 'check', selector: '#check' },
+      { action: 'click', selector: '#click' }
+    ]
+  }));
+  assert.equal(r.ok, true);
+  assert.equal(r.requested, 4);
+  assert.equal(r.completed, 4);
+  assert.equal(await title(c), 'clicked');
+  const checked = await c.raw('browser_run_actions', {
+    sessionId: c.sid,
+    actions: [{ action: 'uncheck', selector: '#check' }]
+  });
+  assert.ok(!checked.isError);
+});
 test('browser_console', 'warning, page error and info filtering', async c => { await browser(c); const r = json(await c.call('browser_console', { sessionId: c.sid })); assert.ok(r.consoleMessages.some(e => e.text === 'fixture-warning')); assert.ok(!r.consoleMessages.some(e => e.text === 'fixture-info')); assert.ok(r.pageErrors.some(e => e.message === 'fixture-page-error')); const all = json(await c.call('browser_console', { sessionId: c.sid, includeInfo: true })); assert.ok(all.consoleMessages.some(e => e.text === 'fixture-info')); });
 test('browser_resize', 'changes actual viewport', async c => { await browser(c); await c.call('browser_resize', { sessionId: c.sid, width: 390, height: 844 }); assert.match(txt(await snapshot(c)), /Viewport: 390x844/); });
 test('browser_close', 'removes session and rejects further access', async c => { await browser(c); await c.call('browser_close', { sessionId: c.sid }); assert.deepEqual(json(await c.call('browser_list_sessions')), []); assert.ok((await c.raw('browser_get_url', { sessionId: c.sid })).isError); c.sid = null; });

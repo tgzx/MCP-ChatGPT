@@ -309,7 +309,22 @@ test('tool schemas expose operational arguments', async t => {
   const client = new Client({ name: 'schema-client', version: '1.0.0' });
   const [a, b] = InMemoryTransport.createLinkedPair(); await server.connect(a); await client.connect(b);
   t.after(async () => { await client.close(); await server.close(); });
-  for (const tool of (await client.listTools()).tools) for (const key of removed) assert.ok(!(key in (tool.inputSchema.properties || {})), tool.name + ':' + key);
+  const tools = (await client.listTools()).tools;
+  for (const tool of tools) for (const key of removed) assert.ok(!(key in (tool.inputSchema.properties || {})), tool.name + ':' + key);
+
+  const byName = new Map(tools.map(tool => [tool.name, tool]));
+  assert.match(byName.get('browser_run_actions').description, /Padrao operacional/);
+  assert.match(byName.get('browser_run_actions').description, /QA funcional\/UX/);
+  assert.match(byName.get('browser_run_actions').description, /nao como unica evidencia/);
+  assert.match(byName.get('browser_screenshot').description, /Evidencia visual de QA/);
+  assert.match(byName.get('browser_screenshot').description, /visualMode=ux/);
+  assert.match(byName.get('browser_console').description, /Evidencia de QA\/debug/);
+  assert.match(byName.get('browser_snapshot').description, /QA/);
+  assert.match(byName.get('browser_click').description, /QA passo a passo/);
+  assert.match(byName.get('browser_fill').description, /QA passo a passo/);
+  assert.match(byName.get('browser_key').description, /QA de teclado/);
+  assert.match(byName.get('browser_hover').description, /QA passo a passo/);
+  assert.match(byName.get('browser_wait').description, /Checkpoint de QA/);
 });
 test('all semantic tool names have an exercised contract', { skip: process.env.MCP_TEST_TRANSPORT === 'stdio' }, () => {
   const semantic = toolNames.filter(n => /^(vault_|file_|encoding_|project_|sf_|evidence_|log_)/.test(n));
@@ -322,13 +337,13 @@ test('local stdio coverage includes all 36 non-Salesforce semantic tools', { ski
   assert.equal(local.length, 36);
   assert.deepEqual(local.filter(n => !tested.has(n)), []);
 });
-test('stdio server exposes all 79 tools and executes semantic calls with isolated config', async t => {
+test('stdio server exposes all 80 tools and executes semantic calls with isolated config', async t => {
   const dir = await fs.mkdtemp(path.join(runRoot, 'stdio-')); const configPath = path.join(dir, 'settings.json');
   await fs.writeFile(configPath, JSON.stringify({ allowedRoots: [dir], semantic: { documentsPath: dir } }));
   const transport = new StdioClientTransport({ command: process.execPath, args: [path.resolve('src/app.mjs')], cwd: process.cwd(), env: { ...process.env, MCP_SETTINGS_PATH: configPath }, stderr: 'pipe' });
   const client = new Client({ name: 'stdio-semantic-test', version: '1.0.0' });
   t.after(() => client.close()); await client.connect(transport);
-  assert.equal((await client.listTools()).tools.length, 79);
+  assert.equal((await client.listTools()).tools.length, 80);
   const r = await client.callTool({ name: 'vault_resolve', arguments: {} }); assert.equal(JSON.parse(r.content[0].text).data.documentsPath, dir);
   const created = await client.callTool({ name: 'vault_create_activity', arguments: { title: 'stdio fixture', objective: 'Real stdio contract' } }); assert.equal(JSON.parse(created.content[0].text).ok, true);
 });

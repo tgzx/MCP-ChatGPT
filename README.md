@@ -2,7 +2,7 @@
 
 ## MCP 1.3
 
-A branch `mcp-1.3` parte da `mcp-1.2`, preserva o catálogo existente por upsert e publica 79 ferramentas. A nova fatia evolui browser com perfis dedicados, modo compatibilidade CDP, cursor visual overlay e allowlist por sessão. Servidor e pacote anunciam a mesma versão: `1.3.0`.
+A branch `mcp-1.3` parte da `mcp-1.2`, preserva o catálogo existente por upsert e publica 80 ferramentas. A nova fatia evolui browser com perfis dedicados, modo compatibilidade CDP, cursor visual overlay, execução planejada em lote e allowlist por sessão. Servidor e pacote anunciam a mesma versão: `1.3.0`.
 
 Novidades principais da 1.3:
 
@@ -10,8 +10,17 @@ Novidades principais da 1.3:
 - `mode: "persistent"`: abre browser com perfil dedicado em `browser-profiles`.
 - `mode: "compatibility"`: abre Edge/Chrome dedicado via CDP local em `127.0.0.1`.
 - `browser_cursor`: controla o overlay visual do cursor dentro da página, sem mover o mouse real.
+- `browser_run_actions`: executa uma sequência planejada de ações em lote, útil para formulários e telas repetitivas depois de mapear a estrutura com `browser_snapshot`.
 - `browser_kill_owned`: fecha browsers criados e rastreados pelo MCP.
 - Upsert dos braços existentes: `browser_click`, `browser_fill`, `browser_hover`, `browser_open_url`, `browser_screenshot`, `browser_close` e `browser_list_sessions` foram evoluídos em vez de duplicados.
+
+Contrato operacional para agentes:
+
+- Operação normal/padrão em formulários ou fluxos com várias ações: usar `browser_snapshot` para mapear a tela e depois `browser_run_actions` com `pace: "normal"` para executar a sequência planejada.
+- Operação lenta/apresentação: usar o mesmo `browser_run_actions`, mas com `pace: "slow"` para ficar acompanhável.
+- Ação avulsa: usar `browser_click`, `browser_fill` e `browser_hover` somente para uma ação isolada ou fallback.
+- QA visual da IA: usar `visualMode: "ux"` para capturas limpas; o cursor não deve contaminar screenshot/análise visual.
+- QA funcional/UX da IA: não usar `browser_run_actions` rápido como única evidência. Para validar comportamento, intercalar ação, `browser_snapshot`, `browser_screenshot` e `browser_console`; `browser_click`, `browser_fill`, `browser_key`, `browser_hover` e `browser_wait` são adequados para checkpoints passo a passo.
 
 ## MCP 1.2
 
@@ -34,7 +43,7 @@ A branch `mcp-1.1` adicionou as ferramentas semânticas de cadernos, arquivos/en
 - `npm test`: testes dos novos contratos com arquivos/Git reais e Salesforce simulado.
 - `npm run test:local`: contratos locais via stdio real, sem acessar org Salesforce.
 - `npm run check`: sintaxe de todos os módulos de código e teste.
-- `npm run doctor`: versão, configuração e lista completa das 79 ferramentas.
+- `npm run doctor`: versão, configuração e lista completa das 80 ferramentas.
 
 ## Fonte de verdade da documentação
 
@@ -69,7 +78,7 @@ Teste real validado: o ChatGPT conseguiu listar a pasta do projeto usando a ferr
 
 ## Ferramentas disponíveis
 
-A `mcp-1.3` expõe 79 ferramentas. A lista completa com contratos e limites fica em `docs/semantic-tools.md` e também pode ser conferida por `npm run doctor`.
+A `mcp-1.3` expõe 80 ferramentas. A lista completa com contratos e limites fica em `docs/semantic-tools.md` e também pode ser conferida por `npm run doctor`.
 
 Resumo por grupo:
 
@@ -115,7 +124,7 @@ Observação sobre plano/conta: este fluxo foi validado com ChatGPT Plus pelo ma
 
 ## Instalação via Git na branch `mcp-1.3`
 
-Use este caminho quando quiser pegar exatamente a versão com bootstrap autossuficiente do vault, browser seguro, 79 ferramentas e documentação atualizada:
+Use este caminho quando quiser pegar exatamente a versão com bootstrap autossuficiente do vault, browser seguro, 80 ferramentas e documentação atualizada:
 
 ```bat
 git clone -b mcp-1.3 https://github.com/tgzx/MCP-ChatGPT.git "MCP ChatGPT"
@@ -129,7 +138,7 @@ Depois valide:
 doctor.cmd
 ```
 
-Resultado esperado: JSON com `ok: true`, `version: 1.3.0` e `toolCount: 79`.
+Resultado esperado: JSON com `ok: true`, `version: 1.3.0` e `toolCount: 80`.
 
 ## Instalação a partir de ZIP em outro computador
 
@@ -298,7 +307,7 @@ Settings
 → Scan Tools / Criar
 ```
 
-Se tudo estiver certo, o ChatGPT vai escanear as ferramentas e exibir as actions do MCP. Para MCP 1.3, o esperado é descobrir 79 ferramentas.
+Se tudo estiver certo, o ChatGPT vai escanear as ferramentas e exibir as actions do MCP. Para MCP 1.3, o esperado é descobrir 80 ferramentas.
 
 Quando alterar ferramentas depois, reinicie o servidor/tunnel e use o recurso de Scan Tools / Refresh / recriar app conforme a UI permitir. Algumas contas/workspaces podem manter um snapshot das actions aprovadas, então novas ferramentas ou mudanças de schema podem não aparecer até nova revisão/atualização do app/conector.
 

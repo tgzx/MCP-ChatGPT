@@ -1,14 +1,14 @@
 # Ferramentas MCP 1.3
 
-O servidor publica 79 ferramentas: 32 de terminal/arquivos/browser e 47 semânticas. Os nomes e schemas completos estão disponíveis em tools/list e em `npm run doctor`.
+O servidor publica 80 ferramentas: 33 de terminal/arquivos/browser e 47 semânticas. Os nomes e schemas completos estão disponíveis em tools/list e em `npm run doctor`.
 
-A branch `mcp-1.3` mantém os contratos da `mcp-1.2` e evolui os braços de browser por upsert: modos efêmero, persistente e compatibilidade CDP no `browser_start`, cursor visual overlay, allowlist por sessão, perfis dedicados e encerramento dos browsers criados pelo MCP.
+A branch `mcp-1.3` mantém os contratos da `mcp-1.2` e evolui os braços de browser por upsert: modos efêmero, persistente e compatibilidade CDP no `browser_start`, cursor visual overlay, execução planejada em lote, allowlist por sessão, perfis dedicados e encerramento dos browsers criados pelo MCP.
 
 ## Chamada e resposta
 
 Cada ferramenta recebe os parâmetros da operação e devolve seu resultado. Ferramentas semânticas retornam JSON no formato `{ok,warnings,errors,data}`. Falhas retornam `isError=true`, motivo, mensagem e sugestões de ferramentas alternativas. Parâmetros incompatíveis com o schema são reportados pelo SDK.
 
-## Browser - 17 ferramentas
+## Browser - 18 ferramentas
 
 | Ferramenta | Uso |
 |---|---|
@@ -17,19 +17,20 @@ Cada ferramenta recebe os parâmetros da operação e devolve seu resultado. Fer
 | browser_list_sessions | Lista sessões com modo, perfil, cursor, allowlist, porta CDP e processo próprio quando existir. |
 | browser_open_url | Navega dentro da sessão, aplicando allowlist quando configurada. |
 | browser_get_url | Retorna URL e título atuais. |
-| browser_screenshot | Captura screenshot; pode esconder cursor com `includeCursor: false` ou no `visualMode="ux"`. |
-| browser_console | Retorna eventos recentes de console, page errors e rede. |
+| browser_screenshot | Evidência visual de QA/debug; pode esconder cursor com `includeCursor: false` ou no `visualMode="ux"`. |
+| browser_console | Evidência de QA/debug; retorna eventos recentes de console, page errors e rede após interações/checkpoints. |
 | browser_resize | Redimensiona viewport. |
 | browser_close | Fecha a sessão; no modo compatibility também encerra o browser dedicado criado pelo MCP. |
 | browser_kill_owned | Fecha todas as sessões cujo processo de browser foi criado e rastreado pelo MCP. |
 | browser_cursor | Controla o cursor visual overlay: `enable`, `disable`, `move`, `status`. |
-| browser_snapshot | Gera resumo textual com refs numeradas. |
-| browser_click | Clica por ref/seletor; move cursor visual antes da ação quando habilitado. |
-| browser_fill | Preenche por ref/seletor; move cursor visual antes da ação quando habilitado. |
+| browser_run_actions | Padrão operacional para formulários e fluxos multi-ação. Use após `browser_snapshot` para executar a sequência planejada em lote; em QA, não usar como única evidência. |
+| browser_snapshot | Mapeia a página com refs numeradas; primeiro passo recomendado antes de `browser_run_actions` e checkpoint de QA antes/depois de interações. |
+| browser_click | Ação avulsa/fallback por ref/seletor; em QA passo a passo, use para observar estado após clique. |
+| browser_fill | Ação avulsa/fallback por ref/seletor; em QA passo a passo, use para observar foco, validação ou blur. |
 | browser_scroll | Rola a página. |
-| browser_key | Envia tecla para a página. |
-| browser_hover | Move hover por ref/seletor; move cursor visual antes da ação quando habilitado. |
-| browser_wait | Aguarda tempo, seletor ou texto. |
+| browser_key | Ação avulsa/QA de teclado para foco, atalhos, tab order e submissão por Enter. |
+| browser_hover | Ação avulsa/fallback por ref/seletor; em QA passo a passo, use para observar estado de hover. |
+| browser_wait | Checkpoint de QA/espera antes de nova observação, screenshot ou leitura de console. |
 
 ### Modos de browser
 
@@ -47,7 +48,20 @@ O cursor visual é um overlay injetado na página. Ele não move o mouse real do
 
 - Modo operação: cursor ligado por padrão em sessões visíveis/headed.
 - Modo demonstração/gravação: usar `visualMode="demo"` ou `cursor=true` quando o usuário pedir explicitamente.
-- Modo validação UX: usar `visualMode="ux"`; screenshots escondem/desligam o cursor por padrão.
+- Modo validação UX: usar `visualMode="ux"`; screenshots escondem/desligam o cursor por padrão. QA visual é executado pela IA, sem depender de operação manual do usuário.
+
+### Ritmo e execução em lote
+
+`browser_start` aceita `actionPace: "normal" | "slow"`.
+
+- `normal`: padrão. O cursor continua visível quando habilitado, mas o MCP reduz esperas artificiais para executar rápido.
+- `slow`: operação acompanhável, útil quando o usuário pedir apresentação lenta. Não é modo lesma; só aumenta a pausa do cursor entre ações.
+
+`browser_run_actions` recebe uma lista de ações planejadas (`fill`, `select`, `click`, `hover`, `check`, `uncheck`, `key`, `scroll`, `wait`) e executa em uma única chamada. O contrato para agentes é: em operação normal/padrão, formulários e fluxos com várias ações devem seguir `browser_snapshot` -> análise/mapa da tela -> `browser_run_actions` com `pace: "normal"`. Quando o usuário pedir apresentação/lento/acompanhável, manter o mesmo lote e usar `pace: "slow"`. `browser_click`, `browser_fill` e `browser_hover` ficam para ações avulsas ou fallback.
+
+Para QA funcional/UX feito pela IA, `browser_run_actions` pode preparar estado ou percorrer trechos repetitivos, mas não deve ser a única evidência. A validação deve intercalar ação, observação e checkpoint: `browser_snapshot` para estado estruturado, `browser_screenshot` para evidência visual limpa, `browser_console` para erros e warnings, e ações avulsas (`browser_click`, `browser_fill`, `browser_key`, `browser_hover`, `browser_wait`) quando for necessário observar foco, validação, hover, tab order, loading ou mensagens intermediárias.
+
+Isso preserva o padrão adaptativo: a automação é montada para a tela atual e para a intenção do usuário, sem chumbar um site/formulário fixo.
 
 ### Allowlist
 

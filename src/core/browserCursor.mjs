@@ -13,13 +13,14 @@ const CURSOR_SCRIPT = `
         position: "fixed",
         left: "0px",
         top: "0px",
-        width: "18px",
-        height: "18px",
-        border: "2px solid #111827",
+        width: "22px",
+        height: "22px",
+        border: "1px solid #111827",
         background: "#38bdf8",
-        borderRadius: "999px",
-        boxShadow: "0 0 0 3px rgba(56, 189, 248, 0.25), 0 8px 24px rgba(15, 23, 42, 0.35)",
-        transform: "translate(-50%, -50%)",
+        clipPath: "polygon(0 0, 20px 8px, 8px 20px)",
+        boxShadow: "0 0 0 2px rgba(56, 189, 248, 0.18), 0 8px 22px rgba(15, 23, 42, 0.35)",
+        transform: "scale(1)",
+        transformOrigin: "0 0",
         transition: "left 140ms ease, top 140ms ease, opacity 100ms ease, transform 100ms ease",
         zIndex: "2147483647",
         pointerEvents: "none",
@@ -35,14 +36,15 @@ const CURSOR_SCRIPT = `
     ensure() {
       ensureCursor();
     },
-    move(x, y) {
+    move(x, y, durationMs = 90) {
       const cursor = ensureCursor();
       cursor.style.display = "block";
+      cursor.style.transition = "left " + durationMs + "ms ease, top " + durationMs + "ms ease, opacity 100ms ease, transform 100ms ease";
       cursor.style.left = Math.round(x) + "px";
       cursor.style.top = Math.round(y) + "px";
-      cursor.style.transform = "translate(-50%, -50%) scale(1.12)";
+      cursor.style.transform = "scale(1.12)";
       window.setTimeout(() => {
-        cursor.style.transform = "translate(-50%, -50%) scale(1)";
+        cursor.style.transform = "scale(1)";
       }, 160);
     },
     hide() {
@@ -64,6 +66,15 @@ const CURSOR_SCRIPT = `
 })();
 `;
 
+const PACE_DELAYS = {
+  normal: 60,
+  slow: 260
+};
+
+function cursorDelayMs(session, paceOverride) {
+  return PACE_DELAYS[paceOverride || session.actionPace] ?? PACE_DELAYS.normal;
+}
+
 async function installCursor(page) {
   await page.addInitScript(CURSOR_SCRIPT);
   await page.evaluate(CURSOR_SCRIPT);
@@ -78,7 +89,7 @@ export async function ensureCursor(session) {
   await session.page.evaluate(() => window.__mcpCursorApi?.show());
 }
 
-export async function moveCursorToLocator(session, locator) {
+export async function moveCursorToLocator(session, locator, paceOverride) {
   if (!session.cursorEnabled || session.visualMode === "ux") {
     return;
   }
@@ -93,13 +104,14 @@ export async function moveCursorToLocator(session, locator) {
 
   await ensureCursor(session);
   await session.page.evaluate(
-    ({ x, y }) => window.__mcpCursorApi?.move(x, y),
+    ({ x, y, durationMs }) => window.__mcpCursorApi?.move(x, y, durationMs),
     {
       x: box.x + box.width / 2,
-      y: box.y + box.height / 2
+      y: box.y + box.height / 2,
+      durationMs: cursorDelayMs(session, paceOverride)
     }
   );
-  await session.page.waitForTimeout(160);
+  await session.page.waitForTimeout(cursorDelayMs(session, paceOverride));
 }
 
 export async function setCursorEnabled(session, enabled) {
@@ -115,7 +127,8 @@ export async function setCursorEnabled(session, enabled) {
   return {
     sessionId: session.sessionId,
     cursorEnabled: session.cursorEnabled,
-    visualMode: session.visualMode
+    visualMode: session.visualMode,
+    actionPace: session.actionPace
   };
 }
 

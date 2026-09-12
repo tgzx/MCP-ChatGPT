@@ -166,6 +166,72 @@ function resolveLocator(session, target) {
   throw new Error("Informe ref ou selector para localizar o elemento.");
 }
 
+function requireLocator(session, action) {
+  return resolveLocator(session, { ref: action.ref, selector: action.selector });
+}
+
+function requireValue(action, fieldName) {
+  if (typeof action[fieldName] !== "string") {
+    throw new Error(`A acao ${action.action} exige ${fieldName}.`);
+  }
+
+  return action[fieldName];
+}
+
+async function runBrowserAction(session, action, paceOverride) {
+  const timeoutMs = action.timeoutMs || 10000;
+
+  if (action.action === "fill") {
+    const locator = requireLocator(session, action);
+    await moveCursorToLocator(session, locator, paceOverride);
+    await locator.fill(requireValue(action, "value"), { timeout: timeoutMs });
+    return { ok: true, action: action.action, ref: action.ref || null, selector: action.selector || null };
+  }
+
+  if (action.action === "select") {
+    const locator = requireLocator(session, action);
+    await moveCursorToLocator(session, locator, paceOverride);
+    await locator.selectOption(requireValue(action, "value"), { timeout: timeoutMs });
+    return { ok: true, action: action.action, ref: action.ref || null, selector: action.selector || null };
+  }
+
+  if (action.action === "click" || action.action === "hover" || action.action === "check" || action.action === "uncheck") {
+    const locator = requireLocator(session, action);
+    await moveCursorToLocator(session, locator, paceOverride);
+    await locator[action.action]({ timeout: timeoutMs });
+    return { ok: true, action: action.action, ref: action.ref || null, selector: action.selector || null };
+  }
+
+  if (action.action === "key") {
+    const key = requireValue(action, "key");
+    await session.page.keyboard.press(key);
+    return { ok: true, action: action.action, key };
+  }
+
+  if (action.action === "scroll") {
+    const direction = action.direction || "down";
+    const amount = action.amount || 700;
+    const deltaX = direction === "left" ? -amount : direction === "right" ? amount : 0;
+    const deltaY = direction === "up" ? -amount : direction === "down" ? amount : 0;
+    await session.page.mouse.wheel(deltaX, deltaY);
+    return { ok: true, action: action.action, direction, amount, deltaX, deltaY };
+  }
+
+  if (action.action === "wait") {
+    if (action.selector) {
+      await session.page.locator(action.selector).first().waitFor({ timeout: timeoutMs });
+    } else if (action.text) {
+      await session.page.getByText(action.text).first().waitFor({ timeout: timeoutMs });
+    } else if ((action.waitMs || 0) > 0) {
+      await session.page.waitForTimeout(action.waitMs);
+    }
+
+    return { ok: true, action: action.action, selector: action.selector || null, text: action.text || null, waitMs: action.waitMs || 0 };
+  }
+
+  throw new Error(`Acao de browser desconhecida: ${action.action}`);
+}
+
 async function collectSnapshot(page, options) {
   return page.evaluate(({ maxElements, includeHidden, maxTextLines }) => {
     const oldRefs = document.querySelectorAll("[data-mcp-ref]");
@@ -331,12 +397,13 @@ export function registerBrowserSessionTools(server, context) {
       profileName: z.string().regex(/^[a-zA-Z0-9._-]+$/).optional(),
       cursor: z.boolean().optional(),
       visualMode: z.enum(["operation", "demo", "ux"]).default("operation"),
+      actionPace: z.enum(["normal", "slow"]).default("normal"),
       allowedDomains: z.array(z.string()).optional(),
       browserName: z.enum(["msedge", "chrome"]).optional(),
       width: z.number().int().min(320).max(3840).default(context.config.browser?.width || 1440),
       height: z.number().int().min(240).max(2160).default(context.config.browser?.height || 1000)
     },
-    async ({ mode, headless, profileName, cursor, visualMode, allowedDomains, browserName, width, height }) => {
+    async ({ mode, headless, profileName, cursor, visualMode, actionPace, allowedDomains, browserName, width, height }) => {
       const effectiveHeadless = headless ?? mode === "ephemeral";
       const session = await createBrowserSession(context.config, {
         mode,
@@ -344,6 +411,7 @@ export function registerBrowserSessionTools(server, context) {
         profileName,
         cursor,
         visualMode,
+        actionPace,
         allowedDomains,
         browserName,
         width,
@@ -358,6 +426,7 @@ export function registerBrowserSessionTools(server, context) {
         profileDir: session.profileDir,
         cursorEnabled: session.cursorEnabled,
         visualMode: session.visualMode,
+        actionPace: session.actionPace,
         cdpPort: session.cdpPort,
         ownedProcess: session.ownedProcess ? { pid: session.ownedProcess.pid } : null,
         width,
@@ -370,6 +439,7 @@ export function registerBrowserSessionTools(server, context) {
         mode: session.mode,
         headless: session.headless,
         visualMode: session.visualMode,
+        actionPace: session.actionPace,
         cursorEnabled: session.cursorEnabled,
         profileName: session.profileName,
         profileDir: session.profileDir,
@@ -441,7 +511,7 @@ export function registerBrowserSessionTools(server, context) {
 
   server.tool(
     "browser_screenshot",
-    "Tira screenshot de uma sessao persistente de browser.",
+    "Evidencia visual de QA/debug da sessao de browser. Em visualMode=ux o cursor fica escondido por padrao; use em checkpoints visuais.",
     {
       sessionId: z.string(),
       fullPage: z.boolean().default(context.config.browser?.fullPage ?? true),
@@ -468,7 +538,7 @@ export function registerBrowserSessionTools(server, context) {
 
   server.tool(
     "browser_console",
-    "Retorna eventos de console, page errors e responses com erro da sessao.",
+    "Evidencia de QA/debug: retorna console, page errors e responses com erro. Consulte apos interacoes/checkpoints para validar comportamento.",
     {
       sessionId: z.string(),
       maxEvents: z.number().int().min(1).max(200).default(50),
@@ -556,7 +626,83 @@ export function registerBrowserSessionTools(server, context) {
         sessionId,
         cursorEnabled: session.cursorEnabled,
         visualMode: session.visualMode,
+        actionPace: session.actionPace,
         status
+      });
+    }
+  );
+
+  server.tool(
+    "browser_run_actions",
+    "Padrao operacional para formularios e fluxos multi-acao: apos browser_snapshot/analise, executa em lote a sequencia planejada. Use pace=normal para operacao rapida e pace=slow para apresentacao acompanhavel. Em QA funcional/UX, use para preparo/caminhos repetitivos, mas nao como unica evidencia; intercale checkpoints com browser_snapshot, browser_screenshot e browser_console.",
+    {
+      sessionId: z.string(),
+      pace: z.enum(["normal", "slow"]).optional(),
+      stopOnError: z.boolean().default(true),
+      actions: z.array(z.object({
+        action: z.enum(["fill", "select", "click", "hover", "check", "uncheck", "key", "scroll", "wait"]),
+        ref: z.string().optional(),
+        selector: z.string().optional(),
+        value: z.string().optional(),
+        key: z.string().optional(),
+        text: z.string().optional(),
+        direction: z.enum(["up", "down", "left", "right"]).optional(),
+        amount: z.number().int().min(1).max(5000).optional(),
+        waitMs: z.number().int().min(0).max(120000).optional(),
+        timeoutMs: z.number().int().min(500).max(60000).optional()
+      })).min(1).max(200)
+    },
+    async ({ sessionId, pace, stopOnError, actions }) => {
+      const session = getBrowserSession(sessionId);
+      const results = [];
+
+      for (let index = 0; index < actions.length; index++) {
+        const action = actions[index];
+
+        try {
+          const result = await runBrowserAction(session, action, pace);
+          results.push({ index, ...result });
+        } catch (error) {
+          const failed = {
+            index,
+            ok: false,
+            action: action.action,
+            ref: action.ref || null,
+            selector: action.selector || null,
+            error: error.message
+          };
+          results.push(failed);
+
+          if (stopOnError) {
+            await appendLog("browser_run_actions", {
+              sessionId,
+              pace: pace || session.actionPace,
+              requested: actions.length,
+              completed: results.filter(item => item.ok).length,
+              failed
+            });
+            throw new Error(`browser_run_actions falhou na acao ${index} (${action.action}): ${error.message}`);
+          }
+        }
+      }
+
+      await appendLog("browser_run_actions", {
+        sessionId,
+        pace: pace || session.actionPace,
+        requested: actions.length,
+        completed: results.filter(item => item.ok).length,
+        failed: results.filter(item => !item.ok).length,
+        url: sanitizeUrlForLog(session.page.url())
+      });
+
+      return jsonResult({
+        sessionId,
+        ok: results.every(item => item.ok),
+        pace: pace || session.actionPace,
+        requested: actions.length,
+        completed: results.filter(item => item.ok).length,
+        failed: results.filter(item => !item.ok).length,
+        results
       });
     }
   );
@@ -565,7 +711,7 @@ export function registerBrowserSessionTools(server, context) {
 
   server.tool(
     "browser_snapshot",
-    "Gera resumo textual da pagina com refs numeradas.",
+    "Mapeia a pagina atual com refs numeradas. Use antes de browser_run_actions para entender formularios/fluxos; em QA, use antes/depois de checkpoints para comparar estado.",
     {
       sessionId: z.string(),
       maxElements: z.number().int().min(1).max(300).default(120),
@@ -583,7 +729,7 @@ export function registerBrowserSessionTools(server, context) {
 
   server.tool(
     "browser_click",
-    "Aciona um elemento da pagina por ref ou seletor.",
+    "Acao avulsa/fallback: clica um elemento por ref ou seletor. Para fluxos com varias acoes em operacao, prefira browser_snapshot seguido de browser_run_actions. Para QA passo a passo, use quando precisar observar o estado apos o clique.",
     {
       sessionId: z.string(),
       ref: z.string().optional(),
@@ -601,7 +747,7 @@ export function registerBrowserSessionTools(server, context) {
 
   server.tool(
     "browser_fill",
-    "Define o valor de um campo da pagina por ref ou seletor.",
+    "Acao avulsa/fallback: preenche um campo por ref ou seletor. Para formularios com multiplos campos em operacao, prefira browser_snapshot seguido de browser_run_actions. Para QA passo a passo, use quando precisar observar foco, validacao ou blur.",
     {
       sessionId: z.string(),
       ref: z.string().optional(),
@@ -637,7 +783,7 @@ export function registerBrowserSessionTools(server, context) {
 
   server.tool(
     "browser_key",
-    "Envia uma tecla para a pagina atual.",
+    "Acao avulsa/QA de teclado: envia uma tecla para a pagina atual, util para validar foco, atalhos, tab order e submissao por Enter.",
     {
       sessionId: z.string(),
       key: z.string()
@@ -651,7 +797,7 @@ export function registerBrowserSessionTools(server, context) {
 
   server.tool(
     "browser_hover",
-    "Move o ponteiro sobre elemento por ref ou seletor.",
+    "Acao avulsa/fallback: move hover por ref ou seletor. Para fluxos com varias acoes em operacao, prefira browser_snapshot seguido de browser_run_actions. Para QA passo a passo, use quando precisar observar estado de hover.",
     {
       sessionId: z.string(),
       ref: z.string().optional(),
@@ -669,7 +815,7 @@ export function registerBrowserSessionTools(server, context) {
 
   server.tool(
     "browser_wait",
-    "Aguarda tempo, seletor ou texto na pagina atual.",
+    "Checkpoint de QA/espera: aguarda tempo, seletor ou texto na pagina atual antes de nova observacao, screenshot ou leitura de console.",
     {
       sessionId: z.string(),
       waitMs: z.number().int().min(0).max(120000).default(1000),

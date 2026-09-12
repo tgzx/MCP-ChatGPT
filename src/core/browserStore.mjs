@@ -44,6 +44,7 @@ export async function createBrowserSession(config, options = {}) {
   const mode = options.mode || "ephemeral";
   const headless = options.headless ?? true;
   const visualMode = options.visualMode || "operation";
+  const actionPace = options.actionPace || (visualMode === "demo" ? "slow" : "normal");
   const cursorEnabled = options.cursor ?? (!headless && visualMode !== "ux");
   const requestedProfileName = options.profileName || (mode === "compatibility" ? "compatibility" : "default");
 
@@ -78,6 +79,7 @@ export async function createBrowserSession(config, options = {}) {
     headless,
     viewport: { width, height },
     visualMode,
+    actionPace,
     cursorEnabled,
     profileName,
     profileDir,
@@ -167,6 +169,7 @@ export function listBrowserSessions() {
     mode: session.mode,
     headless: session.headless,
     visualMode: session.visualMode,
+    actionPace: session.actionPace,
     cursorEnabled: session.cursorEnabled,
     profileName: session.profileName,
     profileDir: session.profileDir,
