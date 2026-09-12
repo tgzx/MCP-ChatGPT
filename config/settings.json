@@ -17,6 +17,12 @@
     "fullPage": true,
     "waitUntil": "domcontentloaded"
   },
+  "browserSecurity": {
+    "profileRoot": "browser-profiles",
+    "allowedDomains": [],
+    "idleTimeoutMs": 1800000,
+    "cdpHost": "127.0.0.1"
+  },
   "search": {
     "skipDirs": ["node_modules", ".git", ".sfdx", ".sf", "dist", "build", ".next", ".angular"]
   }

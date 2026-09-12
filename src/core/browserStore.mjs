@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { launchHeadlessBrowser } from "./browser.mjs";
+import { launchBrowserSession } from "./browser.mjs";
 
 const sessions = new Map();
 const MAX_EVENTS = 200;
@@ -21,22 +21,50 @@ function createSessionId() {
   return `browser_${randomUUID().slice(0, 8)}`;
 }
 
+function sanitizeUrl(input) {
+  try {
+    const url = new URL(input);
+    const sensitive = /pass|token|secret|key|authorization|auth|code|session/i;
+
+    for (const key of [...url.searchParams.keys()]) {
+      if (sensitive.test(key)) {
+        url.searchParams.set(key, "[redacted]");
+      }
+    }
+
+    return url.toString();
+  } catch {
+    return String(input || "");
+  }
+}
+
 export async function createBrowserSession(config, options = {}) {
   const width = options.width || config.browser?.width || 1440;
   const height = options.height || config.browser?.height || 1000;
+  const mode = options.mode || "ephemeral";
   const headless = options.headless ?? true;
-  const { browser, browserName } = await launchHeadlessBrowser(config, {
-    headless
-  });
+  const visualMode = options.visualMode || "operation";
+  const cursorEnabled = options.cursor ?? (!headless && visualMode !== "ux");
+  const requestedProfileName = options.profileName || (mode === "compatibility" ? "compatibility" : "default");
 
-  const context = await browser.newContext({
-    viewport: {
-      width,
-      height
+  if (mode !== "ephemeral") {
+    const existing = [...sessions.values()].find(session => session.profileName === requestedProfileName);
+
+    if (existing) {
+      throw new Error(`Perfil de browser ja esta em uso pela sessao ${existing.sessionId}: ${requestedProfileName}`);
     }
+  }
+
+  const launched = await launchBrowserSession(config, {
+    ...options,
+    mode,
+    headless,
+    profileName: requestedProfileName,
+    width,
+    height
   });
 
-  const page = await context.newPage();
+  const { browser, context, page, browserName, profileName, profileDir, ownedProcess, cdpPort } = launched;
   const sessionId = createSessionId();
   const createdAt = nowIso();
 
@@ -46,8 +74,16 @@ export async function createBrowserSession(config, options = {}) {
     context,
     page,
     browserName,
+    mode,
     headless,
     viewport: { width, height },
+    visualMode,
+    cursorEnabled,
+    profileName,
+    profileDir,
+    allowedDomains: options.allowedDomains || config.browserSecurity?.allowedDomains || [],
+    ownedProcess,
+    cdpPort,
     createdAt,
     lastUsedAt: createdAt,
     consoleMessages: [],
@@ -57,6 +93,24 @@ export async function createBrowserSession(config, options = {}) {
     refs: new Map(),
     lastSnapshotAt: null
   };
+
+  attachPageEvents(session, page);
+  context.on("page", newPage => {
+    attachPageEvents(session, newPage);
+    session.page = newPage;
+  });
+
+  sessions.set(sessionId, session);
+  return session;
+}
+
+function attachPageEvents(session, page) {
+  if (page.__mcpEventsAttached) {
+    return;
+  }
+
+  page.__mcpEventsAttached = true;
+
   page.on("console", message => {
     pushLimited(session.consoleMessages, {
       at: nowIso(),
@@ -77,7 +131,7 @@ export async function createBrowserSession(config, options = {}) {
   page.on("requestfailed", request => {
     pushLimited(session.networkErrors, {
       at: nowIso(),
-      url: request.url(),
+      url: sanitizeUrl(request.url()),
       method: request.method(),
       failure: request.failure()?.errorText || null
     });
@@ -88,15 +142,12 @@ export async function createBrowserSession(config, options = {}) {
     if (status >= 400) {
       pushLimited(session.badResponses, {
         at: nowIso(),
-        url: response.url(),
+        url: sanitizeUrl(response.url()),
         status,
         statusText: response.statusText()
       });
     }
   });
-
-  sessions.set(sessionId, session);
-  return session;
 }
 
 export function getBrowserSession(sessionId) {
@@ -113,7 +164,20 @@ export function listBrowserSessions() {
   return [...sessions.values()].map(session => ({
     sessionId: session.sessionId,
     browserName: session.browserName,
+    mode: session.mode,
     headless: session.headless,
+    visualMode: session.visualMode,
+    cursorEnabled: session.cursorEnabled,
+    profileName: session.profileName,
+    profileDir: session.profileDir,
+    allowedDomains: session.allowedDomains,
+    cdpPort: session.cdpPort,
+    ownedProcess: session.ownedProcess
+      ? {
+          pid: session.ownedProcess.pid,
+          executablePath: session.ownedProcess.executablePath
+        }
+      : null,
     url: session.page.url(),
     viewport: session.viewport,
     createdAt: session.createdAt,
@@ -129,7 +193,17 @@ export function listBrowserSessions() {
 export async function closeBrowserSession(sessionId) {
   const session = getBrowserSession(sessionId);
   sessions.delete(sessionId);
-  await session.browser.close();
+
+  if (session.mode === "persistent") {
+    await session.context.close();
+  } else if (session.browser) {
+    await session.browser.close();
+  }
+
+  if (session.ownedProcess?.child && !session.ownedProcess.child.killed) {
+    session.ownedProcess.child.kill();
+  }
+
   return { closed: true, sessionId };
 }
 export async function closeAllBrowserSessions() {
@@ -142,6 +216,32 @@ export async function closeAllBrowserSessions() {
   return {
     closed: ids.length,
     sessionIds: ids
+  };
+}
+
+export async function killOwnedBrowserSessions() {
+  const targets = [...sessions.values()].filter(session => session.ownedProcess?.child);
+  const killed = [];
+
+  for (const session of targets) {
+    try {
+      await closeBrowserSession(session.sessionId);
+      killed.push({
+        sessionId: session.sessionId,
+        pid: session.ownedProcess.pid
+      });
+    } catch (error) {
+      killed.push({
+        sessionId: session.sessionId,
+        pid: session.ownedProcess.pid,
+        error: error.message
+      });
+    }
+  }
+
+  return {
+    killed: killed.length,
+    sessions: killed
   };
 }
 

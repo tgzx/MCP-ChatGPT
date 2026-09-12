@@ -4,6 +4,7 @@ node_modules/
 # Runtime output
 logs/
 screenshots/
+browser-profiles/
 *.log
 
 # Local environment / secrets

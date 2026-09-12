@@ -78,10 +78,52 @@ test('move_path', 'move into new parent', async c => { await fs.writeFile(c.p('f
 test('search_names', 'case-insensitive recursion, exclusion, limit', async c => { await fs.mkdir(c.p('sub')); await fs.mkdir(c.p('node_modules')); await fs.writeFile(c.p('sub/Needle.txt'), ''); await fs.writeFile(c.p('node_modules/needle.txt'), ''); const r = txt(await c.call('search_names', { rootPath: c.dir, pattern: 'needle', maxResults: 1 })); assert.equal(r, c.p('sub/Needle.txt')); });
 test('screenshot_url', 'renders local fixture and returns PNG', async c => imageCheck(await c.call('screenshot_url', { url, waitMs: 0, width: 800, height: 600, fullPage: false })));
 test('browser_start', 'creates headless session', async c => { c.sid = json(await c.call('browser_start', { headless: true })).sessionId; assert.ok(c.sid.startsWith('browser_')); });
+test('browser_start', 'keeps old default as ephemeral headless session', async c => {
+  c.sid = json(await c.call('browser_start', {})).sessionId;
+  const listed = json(await c.call('browser_list_sessions'))[0];
+  assert.equal(listed.mode, 'ephemeral');
+  assert.equal(listed.headless, true);
+});
+test('browser_start', 'starts persistent profile through existing start tool', async c => {
+  c.sid = json(await c.call('browser_start', { mode: 'persistent', headless: true, profileName: 'fixture-persistent' })).sessionId;
+  const listed = json(await c.call('browser_list_sessions'))[0];
+  assert.equal(listed.mode, 'persistent');
+  assert.equal(listed.profileName, 'fixture-persistent');
+  assert.ok(listed.profileDir.includes('browser-profiles'));
+});
+test('browser_start', 'blocks two sessions using the same persistent profile', async c => {
+  c.sid = json(await c.call('browser_start', { mode: 'persistent', headless: true, profileName: 'fixture-lock' })).sessionId;
+  const duplicated = await c.raw('browser_start', { mode: 'persistent', headless: true, profileName: 'fixture-lock' });
+  assert.ok(duplicated.isError);
+});
+test('browser_start', 'starts compatibility session through existing start tool', async c => {
+  c.sid = json(await c.call('browser_start', { mode: 'compatibility', headless: true, profileName: 'fixture-cdp', allowedDomains: ['*'] })).sessionId;
+  const listed = json(await c.call('browser_list_sessions'))[0];
+  assert.equal(listed.mode, 'compatibility');
+  assert.equal(listed.profileName, 'fixture-cdp');
+  assert.ok(Number(listed.cdpPort) > 0);
+  assert.ok(Number(listed.ownedProcess.pid) > 0);
+});
 test('browser_list_sessions', 'empty then populated', async c => { assert.deepEqual(json(await c.call('browser_list_sessions')), []); await browser(c); assert.equal(json(await c.call('browser_list_sessions'))[0].sessionId, c.sid); });
 test('browser_open_url', 'navigates and returns title', async c => { await browser(c); assert.equal(await title(c), 'MCP fixture'); });
+test('browser_open_url', 'blocks domains outside session allowlist', async c => {
+  c.sid = json(await c.call('browser_start', { headless: true, allowedDomains: ['example.com'] })).sessionId;
+  await c.call('browser_open_url', { sessionId: c.sid, url });
+  const blocked = await c.raw('browser_open_url', { sessionId: c.sid, url: 'https://not-allowed.invalid/path?token=secret' });
+  assert.ok(blocked.isError);
+});
 test('browser_get_url', 'returns URL and title', async c => { await browser(c); const r = json(await c.call('browser_get_url', { sessionId: c.sid })); assert.equal(r.url, url); assert.equal(r.title, 'MCP fixture'); });
 test('browser_screenshot', 'returns PNG', async c => { await browser(c); imageCheck(await c.call('browser_screenshot', { sessionId: c.sid, fullPage: false })); });
+test('browser_cursor', 'enables moves and reports overlay status', async c => {
+  await browser(c);
+  await c.call('browser_cursor', { sessionId: c.sid, action: 'enable' });
+  const moved = json(await c.call('browser_cursor', { sessionId: c.sid, action: 'move', x: 42, y: 84 }));
+  assert.equal(moved.cursorEnabled, true);
+  assert.equal(moved.status.exists, true);
+  assert.equal(moved.status.visible, true);
+  const disabled = json(await c.call('browser_cursor', { sessionId: c.sid, action: 'disable' }));
+  assert.equal(disabled.cursorEnabled, false);
+});
 test('browser_console', 'warning, page error and info filtering', async c => { await browser(c); const r = json(await c.call('browser_console', { sessionId: c.sid })); assert.ok(r.consoleMessages.some(e => e.text === 'fixture-warning')); assert.ok(!r.consoleMessages.some(e => e.text === 'fixture-info')); assert.ok(r.pageErrors.some(e => e.message === 'fixture-page-error')); const all = json(await c.call('browser_console', { sessionId: c.sid, includeInfo: true })); assert.ok(all.consoleMessages.some(e => e.text === 'fixture-info')); });
 test('browser_resize', 'changes actual viewport', async c => { await browser(c); await c.call('browser_resize', { sessionId: c.sid, width: 390, height: 844 }); assert.match(txt(await snapshot(c)), /Viewport: 390x844/); });
 test('browser_close', 'removes session and rejects further access', async c => { await browser(c); await c.call('browser_close', { sessionId: c.sid }); assert.deepEqual(json(await c.call('browser_list_sessions')), []); assert.ok((await c.raw('browser_get_url', { sessionId: c.sid })).isError); c.sid = null; });

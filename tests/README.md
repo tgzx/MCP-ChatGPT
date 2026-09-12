@@ -1,4 +1,4 @@
-# Testes MCP 1.2
+# Testes MCP 1.3
 
 ## Contratos semânticos
 
@@ -8,7 +8,7 @@ npm test
 npm run check
 ```
 
-A suíte usa cliente/servidor MCP em memória, arquivos reais e repositórios Git próprios. O executor Salesforce é simulado; as operações não acessam orgs. Há teste do servidor via stdio com descoberta das 77 ferramentas e criação de caderno de fixture. Uma verificação de cobertura exige chamada dos 47 nomes semânticos.
+A suíte usa cliente/servidor MCP em memória, arquivos reais e repositórios Git próprios. O executor Salesforce é simulado; as operações não acessam orgs. Há teste do servidor via stdio com descoberta das 79 ferramentas e criação de caderno de fixture. Uma verificação de cobertura exige chamada dos 47 nomes semânticos.
 
 São exercitados: cadernos legados e novos, bootstrap autossuficiente do vault, títulos repetidos, template opcional de atividade, leitura por blocos, preservação de conteúdo, UTF-8/UTF-16/BOM/CRLF, patch exato, JSON, buscas, caminhos explícitos, junctions, Git comparativo, chamadas Salesforce simuladas, evidências, logs, erros de execução e argumentos literais no Windows.
 
@@ -38,4 +38,4 @@ Remove-Item Env:MCP_TEST_FILTER
 
 ## Salesforce / orgs
 
-Para a fatia de vault/bootstrap da `mcp-1.2`, a org `s28-dev` não é necessária. Se uma rodada futura precisar de Salesforce, use somente fixtures próprias com nomes únicos, registre no caderno, e faça rollback/limpeza ao final.
+Para a fatia de browser seguro da `mcp-1.3`, a org `s28-dev` não é necessária. Se uma rodada futura precisar de Salesforce, use somente fixtures próprias com nomes únicos, registre no caderno, e faça rollback/limpeza ao final.

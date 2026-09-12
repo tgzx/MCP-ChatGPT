@@ -322,13 +322,13 @@ test('local stdio coverage includes all 36 non-Salesforce semantic tools', { ski
   assert.equal(local.length, 36);
   assert.deepEqual(local.filter(n => !tested.has(n)), []);
 });
-test('stdio server exposes all 77 tools and executes semantic calls with isolated config', async t => {
+test('stdio server exposes all 79 tools and executes semantic calls with isolated config', async t => {
   const dir = await fs.mkdtemp(path.join(runRoot, 'stdio-')); const configPath = path.join(dir, 'settings.json');
   await fs.writeFile(configPath, JSON.stringify({ allowedRoots: [dir], semantic: { documentsPath: dir } }));
   const transport = new StdioClientTransport({ command: process.execPath, args: [path.resolve('src/app.mjs')], cwd: process.cwd(), env: { ...process.env, MCP_SETTINGS_PATH: configPath }, stderr: 'pipe' });
   const client = new Client({ name: 'stdio-semantic-test', version: '1.0.0' });
   t.after(() => client.close()); await client.connect(transport);
-  assert.equal((await client.listTools()).tools.length, 77);
+  assert.equal((await client.listTools()).tools.length, 79);
   const r = await client.callTool({ name: 'vault_resolve', arguments: {} }); assert.equal(JSON.parse(r.content[0].text).data.documentsPath, dir);
   const created = await client.callTool({ name: 'vault_create_activity', arguments: { title: 'stdio fixture', objective: 'Real stdio contract' } }); assert.equal(JSON.parse(created.content[0].text).ok, true);
 });

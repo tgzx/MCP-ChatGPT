@@ -1,12 +1,63 @@
-# Ferramentas MCP 1.2
+# Ferramentas MCP 1.3
 
-O servidor publica 77 ferramentas: 30 de terminal/arquivos/browser e 47 semânticas. Os nomes e schemas completos estão disponíveis em tools/list e em `npm run doctor`.
+O servidor publica 79 ferramentas: 32 de terminal/arquivos/browser e 47 semânticas. Os nomes e schemas completos estão disponíveis em tools/list e em `npm run doctor`.
 
-A branch `mcp-1.2` mantém os contratos da `mcp-1.1` e adiciona a primeira fatia do bootstrap autossuficiente do vault: diagnóstico, plano dry-run, reparo idempotente e aplicação explícita sem sobrescrita.
+A branch `mcp-1.3` mantém os contratos da `mcp-1.2` e evolui os braços de browser por upsert: modos efêmero, persistente e compatibilidade CDP no `browser_start`, cursor visual overlay, allowlist por sessão, perfis dedicados e encerramento dos browsers criados pelo MCP.
 
 ## Chamada e resposta
 
 Cada ferramenta recebe os parâmetros da operação e devolve seu resultado. Ferramentas semânticas retornam JSON no formato `{ok,warnings,errors,data}`. Falhas retornam `isError=true`, motivo, mensagem e sugestões de ferramentas alternativas. Parâmetros incompatíveis com o schema são reportados pelo SDK.
+
+## Browser - 17 ferramentas
+
+| Ferramenta | Uso |
+|---|---|
+| screenshot_url | Abre URL em browser temporário e retorna screenshot. |
+| browser_start | Cria sessão de browser. `mode="ephemeral"` preserva o comportamento antigo; `mode="persistent"` usa perfil dedicado; `mode="compatibility"` abre Edge/Chrome dedicado via CDP local. |
+| browser_list_sessions | Lista sessões com modo, perfil, cursor, allowlist, porta CDP e processo próprio quando existir. |
+| browser_open_url | Navega dentro da sessão, aplicando allowlist quando configurada. |
+| browser_get_url | Retorna URL e título atuais. |
+| browser_screenshot | Captura screenshot; pode esconder cursor com `includeCursor: false` ou no `visualMode="ux"`. |
+| browser_console | Retorna eventos recentes de console, page errors e rede. |
+| browser_resize | Redimensiona viewport. |
+| browser_close | Fecha a sessão; no modo compatibility também encerra o browser dedicado criado pelo MCP. |
+| browser_kill_owned | Fecha todas as sessões cujo processo de browser foi criado e rastreado pelo MCP. |
+| browser_cursor | Controla o cursor visual overlay: `enable`, `disable`, `move`, `status`. |
+| browser_snapshot | Gera resumo textual com refs numeradas. |
+| browser_click | Clica por ref/seletor; move cursor visual antes da ação quando habilitado. |
+| browser_fill | Preenche por ref/seletor; move cursor visual antes da ação quando habilitado. |
+| browser_scroll | Rola a página. |
+| browser_key | Envia tecla para a página. |
+| browser_hover | Move hover por ref/seletor; move cursor visual antes da ação quando habilitado. |
+| browser_wait | Aguarda tempo, seletor ou texto. |
+
+### Modos de browser
+
+`browser_start` aceita `mode: "ephemeral" | "persistent" | "compatibility"`.
+
+- `ephemeral`: padrão antigo, headless por padrão, sem perfil persistente.
+- `persistent`: perfil dedicado em `browser-profiles/<profileName>`, visível por padrão quando `headless` não é informado.
+- `compatibility`: Edge/Chrome dedicado aberto pelo MCP com CDP em `127.0.0.1`, perfil dedicado e processo rastreado.
+
+O MCP não usa o perfil pessoal principal. Dois browsers não devem usar o mesmo perfil dedicado ao mesmo tempo; o servidor bloqueia segunda sessão com o mesmo `profileName`.
+
+### Cursor visual
+
+O cursor visual é um overlay injetado na página. Ele não move o mouse real do Windows.
+
+- Modo operação: cursor ligado por padrão em sessões visíveis/headed.
+- Modo demonstração/gravação: usar `visualMode="demo"` ou `cursor=true` quando o usuário pedir explicitamente.
+- Modo validação UX: usar `visualMode="ux"`; screenshots escondem/desligam o cursor por padrão.
+
+### Allowlist
+
+`allowedDomains` pode ser informado em `browser_start`. Lista vazia significa navegação livre. Regras aceitas:
+
+- domínio exato: `example.com`;
+- subdomínios: `.example.com` ou `*.example.com`;
+- tudo: `*`.
+
+URLs `about:` e `data:` são permitidas para fixtures/testes. Protocolos diferentes de HTTP/HTTPS são bloqueados em navegação normal.
 
 ## Cadernos e vault — 15 ferramentas
 
@@ -147,4 +198,4 @@ Identificadores de processo/browser correspondem às sessões criadas pelo servi
 
 `npm test`: contratos semânticos, arquivos/Git reais e executor Salesforce simulado. `npm run test:local`: contratos locais via stdio real, com fixtures próprias e sem acesso a org Salesforce. `npm run test:tools -- <scratch> <report.json>`: regressão das ferramentas originais via stdio. `npm run check`: sintaxe. `npm run doctor`: versão e descoberta.
 
-As validações da `mcp-1.2` estão registradas em `docs/mcp-1.2-radar.md`. A fatia de vault/bootstrap foi desenhada para ser validada localmente, sem criar registros, metadata ou código em org Salesforce. As validações históricas da `mcp-1.1` permanecem em `docs/mcp-1.1-radar.md`.
+As validações da `mcp-1.3` devem registrar a fatia de browser seguro, cursor overlay e CDP dedicado. As validações da `mcp-1.2` continuam em `docs/mcp-1.2-radar.md`; as validações históricas da `mcp-1.1` permanecem em `docs/mcp-1.1-radar.md`.

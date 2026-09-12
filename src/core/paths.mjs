@@ -11,6 +11,7 @@ export const CONFIG_DIR = path.join(ROOT_DIR, "config");
 export const SETTINGS_PATH = path.join(CONFIG_DIR, "settings.json");
 export const LOG_DIR = path.join(ROOT_DIR, "logs");
 export const SCREENSHOT_DIR = path.join(ROOT_DIR, "screenshots");
+export const BROWSER_PROFILE_DIR = path.join(ROOT_DIR, "browser-profiles");
 
 export function normalizePath(inputPath) {
   if (!inputPath || String(inputPath).trim() === "") {

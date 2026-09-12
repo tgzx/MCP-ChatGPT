@@ -20,6 +20,12 @@ const DEFAULT_CONFIG = {
     fullPage: true,
     waitUntil: "domcontentloaded"
   },
+  browserSecurity: {
+    profileRoot: "browser-profiles",
+    allowedDomains: [],
+    idleTimeoutMs: 30 * 60 * 1000,
+    cdpHost: "127.0.0.1"
+  },
   search: {
     skipDirs: ["node_modules", ".git", ".sfdx", ".sf", "dist", "build", ".next", ".angular"]
   }
@@ -41,6 +47,10 @@ export async function loadConfig() {
       browser: {
         ...DEFAULT_CONFIG.browser,
         ...(userConfig.browser || {})
+      },
+      browserSecurity: {
+        ...DEFAULT_CONFIG.browserSecurity,
+        ...(userConfig.browserSecurity || {})
       },
       search: {
         ...DEFAULT_CONFIG.search,

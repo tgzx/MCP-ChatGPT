@@ -3,6 +3,12 @@ import path from "node:path";
 import { z } from "zod";
 
 import { appendLog } from "../core/logger.mjs";
+import {
+  ensureCursor,
+  moveCursorToLocator,
+  setCursorEnabled,
+  withCursorVisibility
+} from "../core/browserCursor.mjs";
 import { imageResult, jsonResult, textResult } from "../core/result.mjs";
 import { SCREENSHOT_DIR } from "../core/paths.mjs";
 import {
@@ -11,6 +17,7 @@ import {
   createBrowserSession,
   getBrowserRef,
   getBrowserSession,
+  killOwnedBrowserSessions,
   listBrowserSessions,
   setBrowserRefs
 } from "../core/browserStore.mjs";
@@ -80,6 +87,72 @@ function formatSnapshot(snapshot, session, maxTextLines) {
 function refSelector(ref) {
   return `[data-mcp-ref="${String(ref).replaceAll('"', '\\"')}"]`;
 }
+
+function sanitizeUrlForLog(input) {
+  try {
+    const url = new URL(input);
+    const sensitive = /pass|token|secret|key|authorization|auth|code|session/i;
+
+    for (const key of [...url.searchParams.keys()]) {
+      if (sensitive.test(key)) {
+        url.searchParams.set(key, "[redacted]");
+      }
+    }
+
+    return url.toString();
+  } catch {
+    return String(input || "");
+  }
+}
+
+function domainMatches(hostname, allowed) {
+  const host = hostname.toLowerCase();
+  const rule = String(allowed || "").trim().toLowerCase();
+
+  if (!rule || rule === "*") {
+    return true;
+  }
+
+  if (rule.startsWith("*.")) {
+    const suffix = rule.slice(1);
+    return host.endsWith(suffix) || host === suffix.slice(1);
+  }
+
+  if (rule.startsWith(".")) {
+    return host.endsWith(rule) || host === rule.slice(1);
+  }
+
+  return host === rule;
+}
+
+function assertUrlAllowed(session, inputUrl) {
+  let parsed;
+
+  try {
+    parsed = new URL(inputUrl);
+  } catch {
+    throw new Error(`URL invalida: ${inputUrl}`);
+  }
+
+  const safeProtocols = ["about:", "data:"];
+
+  if (safeProtocols.includes(parsed.protocol)) {
+    return;
+  }
+
+  if (!["http:", "https:"].includes(parsed.protocol)) {
+    throw new Error(`Protocolo bloqueado pela politica do browser: ${parsed.protocol}`);
+  }
+
+  const allowedDomains = session.allowedDomains || [];
+
+  if (allowedDomains.length === 0 || allowedDomains.some(rule => domainMatches(parsed.hostname, rule))) {
+    return;
+  }
+
+  throw new Error(`Dominio bloqueado pela allowlist da sessao: ${parsed.hostname}`);
+}
+
 function resolveLocator(session, target) {
   if (target.selector) {
     return session.page.locator(target.selector).first();
@@ -251,20 +324,63 @@ async function collectSnapshot(page, options) {
 export function registerBrowserSessionTools(server, context) {
   server.tool(
     "browser_start",
-    "Cria uma sessao persistente de browser Playwright para navegacao e testes visuais.",
+    "Cria uma sessao de browser. mode=ephemeral preserva o comportamento antigo; persistent usa perfil dedicado; compatibility abre Edge/Chrome dedicado via CDP local.",
     {
-      headless: z.boolean().default(true),
+      mode: z.enum(["ephemeral", "persistent", "compatibility"]).default("ephemeral"),
+      headless: z.boolean().optional(),
+      profileName: z.string().regex(/^[a-zA-Z0-9._-]+$/).optional(),
+      cursor: z.boolean().optional(),
+      visualMode: z.enum(["operation", "demo", "ux"]).default("operation"),
+      allowedDomains: z.array(z.string()).optional(),
+      browserName: z.enum(["msedge", "chrome"]).optional(),
       width: z.number().int().min(320).max(3840).default(context.config.browser?.width || 1440),
       height: z.number().int().min(240).max(2160).default(context.config.browser?.height || 1000)
     },
-    async ({ headless, width, height }) => {
-      const session = await createBrowserSession(context.config, { headless, width, height });
-      await appendLog("browser_start", { sessionId: session.sessionId, headless, width, height });
+    async ({ mode, headless, profileName, cursor, visualMode, allowedDomains, browserName, width, height }) => {
+      const effectiveHeadless = headless ?? mode === "ephemeral";
+      const session = await createBrowserSession(context.config, {
+        mode,
+        headless: effectiveHeadless,
+        profileName,
+        cursor,
+        visualMode,
+        allowedDomains,
+        browserName,
+        width,
+        height
+      });
+      await ensureCursor(session);
+      await appendLog("browser_start", {
+        sessionId: session.sessionId,
+        mode: session.mode,
+        headless: effectiveHeadless,
+        profileName: session.profileName,
+        profileDir: session.profileDir,
+        cursorEnabled: session.cursorEnabled,
+        visualMode: session.visualMode,
+        cdpPort: session.cdpPort,
+        ownedProcess: session.ownedProcess ? { pid: session.ownedProcess.pid } : null,
+        width,
+        height
+      });
 
       return jsonResult({
         sessionId: session.sessionId,
         browserName: session.browserName,
+        mode: session.mode,
         headless: session.headless,
+        visualMode: session.visualMode,
+        cursorEnabled: session.cursorEnabled,
+        profileName: session.profileName,
+        profileDir: session.profileDir,
+        allowedDomains: session.allowedDomains,
+        cdpPort: session.cdpPort,
+        ownedProcess: session.ownedProcess
+          ? {
+              pid: session.ownedProcess.pid,
+              executablePath: session.ownedProcess.executablePath
+            }
+          : null,
         viewport: session.viewport
       });
     }
@@ -289,16 +405,18 @@ export function registerBrowserSessionTools(server, context) {
     },
     async ({ sessionId, url, waitUntil, timeoutMs, waitMs }) => {
       const session = getBrowserSession(sessionId);
+      assertUrlAllowed(session, url);
       const response = await session.page.goto(url, { waitUntil, timeout: timeoutMs });
 
       if (waitMs > 0) {
         await session.page.waitForTimeout(waitMs);
       }
+      await ensureCursor(session);
 
       await appendLog("browser_open_url", {
         sessionId,
-        url,
-        finalUrl: session.page.url(),
+        url: sanitizeUrlForLog(url),
+        finalUrl: sanitizeUrlForLog(session.page.url()),
         waitUntil
       });
       return jsonResult({
@@ -326,16 +444,23 @@ export function registerBrowserSessionTools(server, context) {
     "Tira screenshot de uma sessao persistente de browser.",
     {
       sessionId: z.string(),
-      fullPage: z.boolean().default(context.config.browser?.fullPage ?? true)
+      fullPage: z.boolean().default(context.config.browser?.fullPage ?? true),
+      includeCursor: z.boolean().optional()
     },
-    async ({ sessionId, fullPage }) => {
+    async ({ sessionId, fullPage, includeCursor }) => {
       await fs.mkdir(SCREENSHOT_DIR, { recursive: true });
       const session = getBrowserSession(sessionId);
       const outputPath = path.join(SCREENSHOT_DIR, `session-${sessionId}-${timestamp()}.png`);
 
-      const buffer = await session.page.screenshot({ path: outputPath, fullPage });
+      const buffer = await withCursorVisibility(session, includeCursor, () => session.page.screenshot({ path: outputPath, fullPage }));
 
-      await appendLog("browser_screenshot", { sessionId, outputPath, fullPage, url: session.page.url() });
+      await appendLog("browser_screenshot", {
+        sessionId,
+        outputPath,
+        fullPage,
+        includeCursor: includeCursor ?? session.visualMode !== "ux",
+        url: sanitizeUrlForLog(session.page.url())
+      });
 
       return imageResult(JSON.stringify({ sessionId, savedAt: outputPath, url: session.page.url(), fullPage }, null, 2), buffer.toString("base64"));
     }
@@ -388,6 +513,54 @@ export function registerBrowserSessionTools(server, context) {
     async ({ sessionId }) => jsonResult(await closeBrowserSession(sessionId))
   );
 
+  server.tool(
+    "browser_kill_owned",
+    "Fecha todas as sessoes de browser cujo processo foi criado e rastreado pelo MCP.",
+    {},
+    async () => jsonResult(await killOwnedBrowserSessions())
+  );
+
+  server.tool(
+    "browser_cursor",
+    "Controla o cursor visual overlay da sessao de browser.",
+    {
+      sessionId: z.string(),
+      action: z.enum(["enable", "disable", "move", "status"]).default("status"),
+      x: z.number().optional(),
+      y: z.number().optional()
+    },
+    async ({ sessionId, action, x, y }) => {
+      const session = getBrowserSession(sessionId);
+
+      if (action === "enable") {
+        return jsonResult(await setCursorEnabled(session, true));
+      }
+
+      if (action === "disable") {
+        return jsonResult(await setCursorEnabled(session, false));
+      }
+
+      if (action === "move") {
+        if (typeof x !== "number" || typeof y !== "number") {
+          throw new Error("browser_cursor action=move exige x e y numericos.");
+        }
+        await setCursorEnabled(session, true);
+        await session.page.evaluate(
+          ({ x: targetX, y: targetY }) => window.__mcpCursorApi?.move(targetX, targetY),
+          { x, y }
+        );
+      }
+
+      const status = await session.page.evaluate(() => window.__mcpCursorApi?.status?.() || { exists: false, visible: false });
+      return jsonResult({
+        sessionId,
+        cursorEnabled: session.cursorEnabled,
+        visualMode: session.visualMode,
+        status
+      });
+    }
+  );
+
   // browser session extra tools
 
   server.tool(
@@ -401,6 +574,7 @@ export function registerBrowserSessionTools(server, context) {
     },
     async ({ sessionId, maxElements, includeHidden, maxTextLines }) => {
       const session = getBrowserSession(sessionId);
+      await ensureCursor(session);
       const snapshot = await collectSnapshot(session.page, { maxElements, includeHidden, maxTextLines });
       setBrowserRefs(session, snapshot.refs);
       return textResult(formatSnapshot(snapshot, session, maxTextLines));
@@ -419,6 +593,7 @@ export function registerBrowserSessionTools(server, context) {
     async ({ sessionId, ref, selector, timeoutMs }) => {
       const session = getBrowserSession(sessionId);
       const locator = resolveLocator(session, { ref, selector });
+      await moveCursorToLocator(session, locator);
       await locator.click({ timeout: timeoutMs });
       return jsonResult({ sessionId, ok: true, action: "browser_click", ref: ref || null, selector: selector || null });
     }
@@ -437,6 +612,7 @@ export function registerBrowserSessionTools(server, context) {
     async ({ sessionId, ref, selector, value, timeoutMs }) => {
       const session = getBrowserSession(sessionId);
       const locator = resolveLocator(session, { ref, selector });
+      await moveCursorToLocator(session, locator);
       await locator.fill(value, { timeout: timeoutMs });
       return jsonResult({ sessionId, ok: true, action: "browser_fill", ref: ref || null, selector: selector || null });
     }
@@ -485,6 +661,7 @@ export function registerBrowserSessionTools(server, context) {
     async ({ sessionId, ref, selector, timeoutMs }) => {
       const session = getBrowserSession(sessionId);
       const locator = resolveLocator(session, { ref, selector });
+      await moveCursorToLocator(session, locator);
       await locator.hover({ timeout: timeoutMs });
       return jsonResult({ sessionId, ok: true, action: "browser_hover", ref: ref || null, selector: selector || null });
     }
@@ -513,6 +690,7 @@ export function registerBrowserSessionTools(server, context) {
       if (!selector && !text && waitMs > 0) {
         await session.page.waitForTimeout(waitMs);
       }
+      await ensureCursor(session);
 
       return jsonResult({ sessionId, ok: true, selector: selector || null, text: text || null, waitMs });
     }

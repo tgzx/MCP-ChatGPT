@@ -1,5 +1,18 @@
 # MCP ChatGPT Full PC Dev
 
+## MCP 1.3
+
+A branch `mcp-1.3` parte da `mcp-1.2`, preserva o catálogo existente por upsert e publica 79 ferramentas. A nova fatia evolui browser com perfis dedicados, modo compatibilidade CDP, cursor visual overlay e allowlist por sessão. Servidor e pacote anunciam a mesma versão: `1.3.0`.
+
+Novidades principais da 1.3:
+
+- `browser_start`: aceita `mode: "ephemeral" | "persistent" | "compatibility"`, mantendo o comportamento antigo por padrão.
+- `mode: "persistent"`: abre browser com perfil dedicado em `browser-profiles`.
+- `mode: "compatibility"`: abre Edge/Chrome dedicado via CDP local em `127.0.0.1`.
+- `browser_cursor`: controla o overlay visual do cursor dentro da página, sem mover o mouse real.
+- `browser_kill_owned`: fecha browsers criados e rastreados pelo MCP.
+- Upsert dos braços existentes: `browser_click`, `browser_fill`, `browser_hover`, `browser_open_url`, `browser_screenshot`, `browser_close` e `browser_list_sessions` foram evoluídos em vez de duplicados.
+
 ## MCP 1.2
 
 A branch `mcp-1.2` parte da `mcp-1.1`, mantém as 30 ferramentas da master e publica 47 ferramentas semânticas, totalizando 77 ferramentas. A nova fatia adiciona bootstrap autossuficiente do vault com diagnóstico, plano dry-run, reparo idempotente e aplicação explícita de bootstrap. Servidor e pacote anunciam a mesma versão: `1.2.0`.
@@ -16,17 +29,18 @@ A branch `mcp-1.1` adicionou as ferramentas semânticas de cadernos, arquivos/en
 
 - Contratos, exemplos e limites: [ferramentas semânticas](docs/semantic-tools.md).
 - Como executar as suítes de teste: [testes](tests/README.md).
-- Pendências e validações da versão atual: [radar da 1.2](docs/mcp-1.2-radar.md).
+- Pendências e validações da versão atual: [radar da 1.3](docs/mcp-1.3-radar.md).
+- Histórico da versão anterior: [radar da 1.2](docs/mcp-1.2-radar.md).
 - `npm test`: testes dos novos contratos com arquivos/Git reais e Salesforce simulado.
 - `npm run test:local`: contratos locais via stdio real, sem acessar org Salesforce.
 - `npm run check`: sintaxe de todos os módulos de código e teste.
-- `npm run doctor`: versão, configuração e lista completa das 77 ferramentas.
+- `npm run doctor`: versão, configuração e lista completa das 79 ferramentas.
 
 ## Fonte de verdade da documentação
 
-- `README.md`: guia principal e atualizado para instalação, configuração e operação do MCP 1.2.
+- `README.md`: guia principal e atualizado para instalação, configuração e operação do MCP 1.3.
 - `TUNNEL_SETUP.md`: guia focado no Secure MCP Tunnel, API key e vínculo do app/conector no ChatGPT.
-- `PLANEJAMENTO.md` e `checklist.txt`: arquivos locais/legados de apoio. Não use como fonte principal de instalação do MCP 1.2.
+- `PLANEJAMENTO.md` e `checklist.txt`: arquivos locais/legados de apoio. Não use como fonte principal de instalação do MCP 1.3.
 
 O MCP não é deployado na OpenAI. Ele roda localmente no computador autorizado e é exposto ao ChatGPT pelo `tunnel-client.exe` usando um Secure MCP Tunnel.
 
@@ -55,13 +69,13 @@ Teste real validado: o ChatGPT conseguiu listar a pasta do projeto usando a ferr
 
 ## Ferramentas disponíveis
 
-A `mcp-1.2` expõe 77 ferramentas. A lista completa com contratos e limites fica em `docs/semantic-tools.md` e também pode ser conferida por `npm run doctor`.
+A `mcp-1.3` expõe 79 ferramentas. A lista completa com contratos e limites fica em `docs/semantic-tools.md` e também pode ser conferida por `npm run doctor`.
 
 Resumo por grupo:
 
 - terminal/processos;
 - arquivos e pastas;
-- browser Playwright persistente;
+- browser Playwright com modos efêmero, persistente e compatibilidade CDP;
 - vault/cadernos vivos;
 - bootstrap autossuficiente do vault;
 - busca/patch/diff/JSON/encoding/mojibake;
@@ -99,12 +113,12 @@ MCP ChatGPT
 
 Observação sobre plano/conta: este fluxo foi validado com ChatGPT Plus pelo mantenedor do projeto. A disponibilidade de apps/conectores MCP, modo desenvolvedor e permissões de escrita pode variar por plano, workspace, permissões administrativas e rollout da OpenAI. Quando a UI diferir da documentação, siga a UI disponível na sua conta e mantenha o MCP restrito a máquinas e repositórios confiáveis.
 
-## Instalação via Git na branch `mcp-1.2`
+## Instalação via Git na branch `mcp-1.3`
 
-Use este caminho quando quiser pegar exatamente a versão com bootstrap autossuficiente do vault, 77 ferramentas e documentação atualizada:
+Use este caminho quando quiser pegar exatamente a versão com bootstrap autossuficiente do vault, browser seguro, 79 ferramentas e documentação atualizada:
 
 ```bat
-git clone -b mcp-1.2 https://github.com/tgzx/MCP-ChatGPT.git "MCP ChatGPT"
+git clone -b mcp-1.3 https://github.com/tgzx/MCP-ChatGPT.git "MCP ChatGPT"
 cd /d "MCP ChatGPT"
 install-deps.cmd
 ```
@@ -115,7 +129,7 @@ Depois valide:
 doctor.cmd
 ```
 
-Resultado esperado: JSON com `ok: true`, `version: 1.2.0` e `toolCount: 77`.
+Resultado esperado: JSON com `ok: true`, `version: 1.3.0` e `toolCount: 79`.
 
 ## Instalação a partir de ZIP em outro computador
 
@@ -284,7 +298,7 @@ Settings
 → Scan Tools / Criar
 ```
 
-Se tudo estiver certo, o ChatGPT vai escanear as ferramentas e exibir as actions do MCP. Para MCP 1.2, o esperado é descobrir 77 ferramentas.
+Se tudo estiver certo, o ChatGPT vai escanear as ferramentas e exibir as actions do MCP. Para MCP 1.3, o esperado é descobrir 79 ferramentas.
 
 Quando alterar ferramentas depois, reinicie o servidor/tunnel e use o recurso de Scan Tools / Refresh / recriar app conforme a UI permitir. Algumas contas/workspaces podem manter um snapshot das actions aprovadas, então novas ferramentas ou mudanças de schema podem não aparecer até nova revisão/atualização do app/conector.
 
