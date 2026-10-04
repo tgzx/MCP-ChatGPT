@@ -176,7 +176,12 @@ let discovered = [];
 for (let index = 0; index < cases.length; index++) {
   const item = cases[index];
   if (process.env.MCP_TEST_FILTER && !`${item.tool} ${item.scenario}`.includes(process.env.MCP_TEST_FILTER)) continue;
-  const transport = new StdioClientTransport({ command: process.execPath, args: [path.join(repo, 'src/app.mjs')], cwd: repo, stderr: 'pipe' });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [path.join(repo, 'src/app.mjs')],
+    cwd: repo,
+    stderr: 'pipe'
+  });
   const client = new Client({ name: 'isolated-tools-test', version: '1.0.0' });
   let stderr = '';
   transport.stderr?.on('data', b => { stderr += b.toString(); });
@@ -186,7 +191,11 @@ for (let index = 0; index < cases.length; index++) {
     const dest = path.resolve(dir, p);
     assert.ok(dest.startsWith(dir + path.sep), 'Fixture path must stay within case directory');
     return dest;
-  }, raw: (name, args = {}) => client.callTool({ name, arguments: args }, undefined, { timeout: 20000 }) };
+  }, raw: (name, args = {}) => client.callTool({
+    name,
+    arguments: args,
+    _meta: { 'openai/session': 'isolated-tools-owner' }
+  }, undefined, { timeout: 20000 }) };
   c.call = async (name, args) => { const r = await c.raw(name, args); assert.ok(!r.isError, `${name}: ${txt(r)}`); return r; };
   const started = Date.now();
   let result;

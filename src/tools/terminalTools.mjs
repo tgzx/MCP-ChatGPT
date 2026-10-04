@@ -7,6 +7,19 @@ import {
   stopProcessSession,
   listProcessSessions
 } from "../core/processStore.mjs";
+import { requireResolvedOwner } from "../core/ownerResolver.mjs";
+import { getRequestContext } from "../core/requestContext.mjs";
+
+function currentOwner() {
+  const context = getRequestContext();
+  const owner = context && {
+    id: context.ownerId,
+    hash: context.ownerHash,
+    source: context.ownerSource
+  };
+
+  return requireResolvedOwner(owner);
+}
 
 function limit(value, maxChars) {
   return String(value || "").slice(-Number(maxChars || 120000));
@@ -46,7 +59,8 @@ export function registerTerminalTools(server, context) {
     async ({ command, cwd }) => {
       const session = await startShellProcess(command, {
         cwd,
-        config: context.config
+        config: context.config,
+        owner: currentOwner()
       });
 
       return jsonResult({
@@ -67,7 +81,7 @@ export function registerTerminalTools(server, context) {
       maxChars: z.number().int().min(1000).max(120000).default(30000)
     },
     async ({ sessionId, maxChars }) => {
-      const session = readProcessSession(sessionId);
+      const session = readProcessSession(sessionId, currentOwner());
 
       return jsonResult({
         sessionId: session.sessionId,
@@ -89,7 +103,7 @@ export function registerTerminalTools(server, context) {
       sessionId: z.string()
     },
     async ({ sessionId }) => {
-      const session = await stopProcessSession(sessionId);
+      const session = await stopProcessSession(sessionId, currentOwner());
 
       return textResult(`Processo encerrado: ${session.sessionId}`);
     }
@@ -100,7 +114,7 @@ export function registerTerminalTools(server, context) {
     "Lista processos criados por start_ps nesta sessão MCP.",
     {},
     async () => {
-      return jsonResult(listProcessSessions());
+      return jsonResult(listProcessSessions(currentOwner()));
     }
   );
 }

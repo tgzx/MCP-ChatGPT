@@ -1,6 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 
+import { resolveRequestOwner } from "./ownerResolver.mjs";
+
 const storage = new AsyncLocalStorage();
 const OWNER_CANDIDATE_META_KEYS = ["openai/session"];
 
@@ -62,14 +64,15 @@ export function createTransportProbe(extra = {}) {
 
 export function createRequestContext({ toolName, extra = {} }) {
   const requestId = scalarOrNull(extra?.requestId);
+  const owner = resolveRequestOwner(extra);
 
   return Object.freeze({
     traceId: randomUUID(),
     toolName: String(toolName),
     requestId,
-    ownerId: null,
-    ownerHash: null,
-    ownerSource: "unresolved",
+    ownerId: owner.id,
+    ownerHash: owner.hash,
+    ownerSource: owner.source,
     startedAt: new Date().toISOString(),
     transportProbe: createTransportProbe(extra)
   });

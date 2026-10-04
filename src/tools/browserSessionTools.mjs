@@ -3,6 +3,8 @@ import path from "node:path";
 import { z } from "zod";
 
 import { appendLog } from "../core/logger.mjs";
+import { requireResolvedOwner } from "../core/ownerResolver.mjs";
+import { getRequestContext } from "../core/requestContext.mjs";
 import {
   ensureCursor,
   moveCursorToLocator,
@@ -21,6 +23,17 @@ import {
   listBrowserSessions,
   setBrowserRefs
 } from "../core/browserStore.mjs";
+
+function currentOwner() {
+  const context = getRequestContext();
+  const owner = context && {
+    id: context.ownerId,
+    hash: context.ownerHash,
+    source: context.ownerSource
+  };
+
+  return requireResolvedOwner(owner);
+}
 
 function timestamp() {
   return new Date().toISOString().replace(/[:.]/g, "-");
@@ -415,7 +428,8 @@ export function registerBrowserSessionTools(server, context) {
         allowedDomains,
         browserName,
         width,
-        height
+        height,
+        owner: currentOwner()
       });
       await ensureCursor(session);
       await appendLog("browser_start", {
@@ -460,7 +474,7 @@ export function registerBrowserSessionTools(server, context) {
     "browser_list_sessions",
     "Lista sessoes persistentes de browser abertas pelo MCP.",
     {},
-    async () => jsonResult(listBrowserSessions())
+    async () => jsonResult(listBrowserSessions(currentOwner()))
   );
 
   server.tool(
@@ -474,7 +488,7 @@ export function registerBrowserSessionTools(server, context) {
       waitMs: z.number().int().min(0).max(30000).default(context.config.browser?.waitMs || 1500)
     },
     async ({ sessionId, url, waitUntil, timeoutMs, waitMs }) => {
-      const session = getBrowserSession(sessionId);
+      const session = getBrowserSession(sessionId, currentOwner());
       assertUrlAllowed(session, url);
       const response = await session.page.goto(url, { waitUntil, timeout: timeoutMs });
 
@@ -504,7 +518,7 @@ export function registerBrowserSessionTools(server, context) {
     "Retorna URL e titulo atuais de uma sessao de browser.",
     { sessionId: z.string() },
     async ({ sessionId }) => {
-      const session = getBrowserSession(sessionId);
+      const session = getBrowserSession(sessionId, currentOwner());
       return jsonResult({ sessionId, url: session.page.url(), title: await session.page.title().catch(() => "") });
     }
   );
@@ -519,7 +533,7 @@ export function registerBrowserSessionTools(server, context) {
     },
     async ({ sessionId, fullPage, includeCursor }) => {
       await fs.mkdir(SCREENSHOT_DIR, { recursive: true });
-      const session = getBrowserSession(sessionId);
+      const session = getBrowserSession(sessionId, currentOwner());
       const outputPath = path.join(SCREENSHOT_DIR, `session-${sessionId}-${timestamp()}.png`);
 
       const buffer = await withCursorVisibility(session, includeCursor, () => session.page.screenshot({ path: outputPath, fullPage }));
@@ -545,7 +559,7 @@ export function registerBrowserSessionTools(server, context) {
       includeInfo: z.boolean().default(false)
     },
     async ({ sessionId, maxEvents, includeInfo }) => {
-      const session = getBrowserSession(sessionId);
+      const session = getBrowserSession(sessionId, currentOwner());
       const consoleMessages = includeInfo
         ? session.consoleMessages
         : session.consoleMessages.filter(item => ["error", "warning"].includes(item.type));
@@ -569,7 +583,7 @@ export function registerBrowserSessionTools(server, context) {
       height: z.number().int().min(240).max(2160)
     },
     async ({ sessionId, width, height }) => {
-      const session = getBrowserSession(sessionId);
+      const session = getBrowserSession(sessionId, currentOwner());
       await session.page.setViewportSize({ width, height });
       session.viewport = { width, height };
       return jsonResult({ sessionId, viewport: session.viewport });
@@ -580,14 +594,14 @@ export function registerBrowserSessionTools(server, context) {
     "browser_close",
     "Fecha uma sessao persistente de browser.",
     { sessionId: z.string() },
-    async ({ sessionId }) => jsonResult(await closeBrowserSession(sessionId))
+    async ({ sessionId }) => jsonResult(await closeBrowserSession(sessionId, currentOwner()))
   );
 
   server.tool(
     "browser_kill_owned",
     "Fecha todas as sessoes de browser cujo processo foi criado e rastreado pelo MCP.",
     {},
-    async () => jsonResult(await killOwnedBrowserSessions())
+    async () => jsonResult(await killOwnedBrowserSessions(currentOwner()))
   );
 
   server.tool(
@@ -600,7 +614,7 @@ export function registerBrowserSessionTools(server, context) {
       y: z.number().optional()
     },
     async ({ sessionId, action, x, y }) => {
-      const session = getBrowserSession(sessionId);
+      const session = getBrowserSession(sessionId, currentOwner());
 
       if (action === "enable") {
         return jsonResult(await setCursorEnabled(session, true));
@@ -653,7 +667,7 @@ export function registerBrowserSessionTools(server, context) {
       })).min(1).max(200)
     },
     async ({ sessionId, pace, stopOnError, actions }) => {
-      const session = getBrowserSession(sessionId);
+      const session = getBrowserSession(sessionId, currentOwner());
       const results = [];
 
       for (let index = 0; index < actions.length; index++) {
@@ -719,7 +733,7 @@ export function registerBrowserSessionTools(server, context) {
       maxTextLines: z.number().int().min(0).max(100).default(30)
     },
     async ({ sessionId, maxElements, includeHidden, maxTextLines }) => {
-      const session = getBrowserSession(sessionId);
+      const session = getBrowserSession(sessionId, currentOwner());
       await ensureCursor(session);
       const snapshot = await collectSnapshot(session.page, { maxElements, includeHidden, maxTextLines });
       setBrowserRefs(session, snapshot.refs);
@@ -737,7 +751,7 @@ export function registerBrowserSessionTools(server, context) {
       timeoutMs: z.number().int().min(500).max(60000).default(10000)
     },
     async ({ sessionId, ref, selector, timeoutMs }) => {
-      const session = getBrowserSession(sessionId);
+      const session = getBrowserSession(sessionId, currentOwner());
       const locator = resolveLocator(session, { ref, selector });
       await moveCursorToLocator(session, locator);
       await locator.click({ timeout: timeoutMs });
@@ -756,7 +770,7 @@ export function registerBrowserSessionTools(server, context) {
       timeoutMs: z.number().int().min(500).max(60000).default(10000)
     },
     async ({ sessionId, ref, selector, value, timeoutMs }) => {
-      const session = getBrowserSession(sessionId);
+      const session = getBrowserSession(sessionId, currentOwner());
       const locator = resolveLocator(session, { ref, selector });
       await moveCursorToLocator(session, locator);
       await locator.fill(value, { timeout: timeoutMs });
@@ -773,7 +787,7 @@ export function registerBrowserSessionTools(server, context) {
       amount: z.number().int().min(1).max(5000).default(700)
     },
     async ({ sessionId, direction, amount }) => {
-      const session = getBrowserSession(sessionId);
+      const session = getBrowserSession(sessionId, currentOwner());
       const deltaX = direction === "left" ? -amount : direction === "right" ? amount : 0;
       const deltaY = direction === "up" ? -amount : direction === "down" ? amount : 0;
       await session.page.mouse.wheel(deltaX, deltaY);
@@ -789,7 +803,7 @@ export function registerBrowserSessionTools(server, context) {
       key: z.string()
     },
     async ({ sessionId, key }) => {
-      const session = getBrowserSession(sessionId);
+      const session = getBrowserSession(sessionId, currentOwner());
       await session.page.keyboard.press(key);
       return jsonResult({ sessionId, ok: true, key });
     }
@@ -805,7 +819,7 @@ export function registerBrowserSessionTools(server, context) {
       timeoutMs: z.number().int().min(500).max(60000).default(10000)
     },
     async ({ sessionId, ref, selector, timeoutMs }) => {
-      const session = getBrowserSession(sessionId);
+      const session = getBrowserSession(sessionId, currentOwner());
       const locator = resolveLocator(session, { ref, selector });
       await moveCursorToLocator(session, locator);
       await locator.hover({ timeout: timeoutMs });
@@ -824,7 +838,7 @@ export function registerBrowserSessionTools(server, context) {
       timeoutMs: z.number().int().min(500).max(120000).default(30000)
     },
     async ({ sessionId, waitMs, selector, text, timeoutMs }) => {
-      const session = getBrowserSession(sessionId);
+      const session = getBrowserSession(sessionId, currentOwner());
 
       if (selector) {
         await session.page.locator(selector).first().waitFor({ timeout: timeoutMs });

@@ -5,6 +5,14 @@ import { launchBrowserSession } from "./browser.mjs";
 const sessions = new Map();
 const MAX_EVENTS = 200;
 
+function requireOwner(owner) {
+  if (!owner?.id || !owner?.hash) {
+    throw new Error("Sessões de browser exigem um owner resolvido.");
+  }
+
+  return owner;
+}
+
 function nowIso() {
   return new Date().toISOString();
 }
@@ -39,6 +47,7 @@ function sanitizeUrl(input) {
 }
 
 export async function createBrowserSession(config, options = {}) {
+  const owner = requireOwner(options.owner);
   const width = options.width || config.browser?.width || 1440;
   const height = options.height || config.browser?.height || 1000;
   const mode = options.mode || "ephemeral";
@@ -52,7 +61,7 @@ export async function createBrowserSession(config, options = {}) {
     const existing = [...sessions.values()].find(session => session.profileName === requestedProfileName);
 
     if (existing) {
-      throw new Error(`Perfil de browser ja esta em uso pela sessao ${existing.sessionId}: ${requestedProfileName}`);
+      throw new Error(`Perfil de browser ja esta em uso: ${requestedProfileName}`);
     }
   }
 
@@ -93,7 +102,9 @@ export async function createBrowserSession(config, options = {}) {
     networkErrors: [],
     badResponses: [],
     refs: new Map(),
-    lastSnapshotAt: null
+    lastSnapshotAt: null,
+    ownerId: owner.id,
+    ownerHash: owner.hash
   };
 
   attachPageEvents(session, page);
@@ -152,18 +163,19 @@ function attachPageEvents(session, page) {
   });
 }
 
-export function getBrowserSession(sessionId) {
+export function getBrowserSession(sessionId, owner) {
   const session = sessions.get(sessionId);
 
-  if (!session) {
+  if (!session || session.ownerId !== requireOwner(owner).id) {
     throw new Error(`Sessao de browser nao encontrada: ${sessionId}`);
   }
 
   session.lastUsedAt = nowIso();
   return session;
 }
-export function listBrowserSessions() {
-  return [...sessions.values()].map(session => ({
+export function listBrowserSessions(owner) {
+  const ownerId = requireOwner(owner).id;
+  return [...sessions.values()].filter(session => session.ownerId === ownerId).map(session => ({
     sessionId: session.sessionId,
     browserName: session.browserName,
     mode: session.mode,
@@ -193,8 +205,8 @@ export function listBrowserSessions() {
   }));
 }
 
-export async function closeBrowserSession(sessionId) {
-  const session = getBrowserSession(sessionId);
+export async function closeBrowserSession(sessionId, owner) {
+  const session = getBrowserSession(sessionId, owner);
   sessions.delete(sessionId);
 
   if (session.mode === "persistent") {
@@ -209,11 +221,14 @@ export async function closeBrowserSession(sessionId) {
 
   return { closed: true, sessionId };
 }
-export async function closeAllBrowserSessions() {
-  const ids = [...sessions.keys()];
+export async function closeAllBrowserSessions(owner) {
+  const ownerId = requireOwner(owner).id;
+  const ids = [...sessions.values()]
+    .filter(session => session.ownerId === ownerId)
+    .map(session => session.sessionId);
 
   for (const id of ids) {
-    await closeBrowserSession(id);
+    await closeBrowserSession(id, owner);
   }
 
   return {
@@ -222,13 +237,14 @@ export async function closeAllBrowserSessions() {
   };
 }
 
-export async function killOwnedBrowserSessions() {
-  const targets = [...sessions.values()].filter(session => session.ownedProcess?.child);
+export async function killOwnedBrowserSessions(owner) {
+  const ownerId = requireOwner(owner).id;
+  const targets = [...sessions.values()].filter(session => session.ownerId === ownerId && session.ownedProcess?.child);
   const killed = [];
 
   for (const session of targets) {
     try {
-      await closeBrowserSession(session.sessionId);
+      await closeBrowserSession(session.sessionId, owner);
       killed.push({
         sessionId: session.sessionId,
         pid: session.ownedProcess.pid

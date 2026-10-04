@@ -4,9 +4,42 @@ import { normalizePath } from './paths.mjs';
 
 const sessions = new Map();
 
+function requireOwner(owner) {
+  if (!owner?.id || !owner?.hash) {
+    throw new Error("Processos persistentes exigem um owner resolvido.");
+  }
+
+  return owner;
+}
+
+function requireOwnedSession(sessionId, owner) {
+  const session = sessions.get(String(sessionId));
+
+  if (!session || session.ownerId !== requireOwner(owner).id) {
+    throw new Error(`Sessão não encontrada: ${sessionId}`);
+  }
+
+  return session;
+}
+
+function publicSession(session) {
+  return {
+    sessionId: session.sessionId,
+    pid: session.pid,
+    cwd: session.cwd,
+    command: session.command,
+    stdout: session.stdout,
+    stderr: session.stderr,
+    startedAt: session.startedAt,
+    exited: session.exited,
+    exitCode: session.exitCode
+  };
+}
+
 export async function startShellProcess(command, options = {}) {
   const config = options.config || {};
   const cwd = normalizePath(options.cwd || process.cwd());
+  const owner = requireOwner(options.owner);
 
   await appendLog("start_ps", {
     cwd,
@@ -40,7 +73,9 @@ export async function startShellProcess(command, options = {}) {
     stderr: "",
     startedAt: new Date().toISOString(),
     exited: false,
-    exitCode: null
+    exitCode: null,
+    ownerId: owner.id,
+    ownerHash: owner.hash
   };
 
   sessions.set(sessionId, session);
@@ -61,22 +96,19 @@ export async function startShellProcess(command, options = {}) {
   return session;
 }
 
-export function readProcessSession(sessionId) {
-  const session = sessions.get(String(sessionId));
-
-  if (!session) {
-    throw new Error(`Sessão não encontrada: ${sessionId}`);
-  }
-
-  return session;
+export function readProcessSession(sessionId, owner) {
+  return requireOwnedSession(sessionId, owner);
 }
 
-export function listProcessSessions() {
-  return [...sessions.values()];
+export function listProcessSessions(owner) {
+  const ownerId = requireOwner(owner).id;
+  return [...sessions.values()]
+    .filter(session => session.ownerId === ownerId)
+    .map(publicSession);
 }
 
-export async function stopProcessSession(sessionId) {
-  const session = readProcessSession(sessionId);
+export async function stopProcessSession(sessionId, owner) {
+  const session = readProcessSession(sessionId, owner);
 
   try {
     process.kill(Number(session.pid));
