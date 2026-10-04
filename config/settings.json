@@ -23,6 +23,9 @@
     "idleTimeoutMs": 1800000,
     "cdpHost": "127.0.0.1"
   },
+  "observability": {
+    "requestContextProbe": true
+  },
   "search": {
     "skipDirs": ["node_modules", ".git", ".sfdx", ".sf", "dist", "build", ".next", ".angular"]
   }
