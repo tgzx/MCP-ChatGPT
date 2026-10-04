@@ -1,5 +1,35 @@
 # MCP ChatGPT Full PC Dev
 
+## MCP 1.4 — ownership multi-chat (em validação)
+
+A branch `mcp-1.4` evolui a 1.3 para impedir que sessões stateful de um chat sejam vistas, manipuladas ou fechadas por outro chat no mesmo processo MCP. Servidor e pacote anunciam `1.4.0`.
+
+O servidor resolve o owner exclusivamente a partir de um digest de `_meta.openai/session`, que foi observado estável dentro de cada chat e distinto entre dois chats reais neste tunnel. Esse valor bruto não é logado nem retornado. Se essa identidade não existir ou for inválida, as operações stateful falham fechadas — nunca caem em um store global compartilhado.
+
+O que já está validado:
+
+- `RequestContext` com `AsyncLocalStorage`, `requestTraceId`, request ID MCP e logs sanitizados de begin/end/error;
+- isolamento explícito por owner para processos e sessões de browser, incluindo listagem, leitura, encerramento e operações de browser;
+- lease com TTL para profiles persistentes/compatibility de browser; o mesmo profile não pode ser usado simultaneamente por owners distintos;
+- estresse local real com 5 owners, 20 processos simultâneos, nonces corretos e negativas cross-owner;
+- smoke real A/B após reinício do tunnel: A criou e releu o próprio processo; B não leu a sessão de A e listou zero sessões próprias.
+
+Limite importante: **não declarar ainda a 1.4 como “multi-chat safe” end-to-end.** O Secure MCP Tunnel observado serializa as chamadas longas enviadas pelos dois chats; por isso ainda falta R3, a prova de que respostas não são trocadas durante sobreposição real de requests. Não é necessário um tunnel por chat para o isolamento stateful já validado, desde que o tunnel continue entregando `_meta.openai/session`; se esse campo desaparecer, as operações stateful falharão fechadas até existir um token/owner explícito ou isolamento por instância.
+
+| Recurso | Política 1.4 |
+| --- | --- |
+| Processos iniciados por `start_ps` | Paralelizáveis, mas visíveis e manipuláveis somente pelo owner criador. |
+| Browsers efêmeros | Paralelizáveis, mas visíveis e manipuláveis somente pelo owner criador. |
+| Browser persistent/compatibility com o mesmo profile | Exclusivo por lease; outro owner recebe recurso ocupado até close/TTL. |
+| Desktop físico / mouse / teclado | Não paralelizável; não liberar dois owners simultâneos. |
+
+### Migração 1.3 → 1.4
+
+1. Atualize para a branch `mcp-1.4`, execute `npm install`, `npm run check` e `npm test`.
+2. Reinicie o servidor e o Secure MCP Tunnel para carregar a versão e renovar a descoberta de ferramentas do conector.
+3. Não reutilize em outro chat IDs de processos ou browsers criados antes da atualização: na 1.4 eles são deliberadamente tratados como inexistentes fora do owner.
+4. Para diagnosticar uma nova instalação, habilite temporariamente `observability.requestContextProbe`, faça chamadas apenas com fixtures/nonces e confirme hashes estáveis/distintos. Desabilite o probe depois do diagnóstico.
+
 ## MCP 1.3
 
 A branch `mcp-1.3` parte da `mcp-1.2`, preserva o catálogo existente por upsert e publica 80 ferramentas. A nova fatia evolui browser com perfis dedicados, modo compatibilidade CDP, cursor visual overlay, execução planejada em lote e allowlist por sessão. Servidor e pacote anunciam a mesma versão: `1.3.0`.
@@ -47,17 +77,17 @@ A branch `mcp-1.1` adicionou as ferramentas semânticas de cadernos, arquivos/en
 
 ## Fonte de verdade da documentação
 
-- `README.md`: guia principal e atualizado para instalação, configuração e operação do MCP 1.3.
+- `README.md`: guia principal e atualizado para instalação, configuração e operação do MCP 1.4.
 - `TUNNEL_SETUP.md`: guia focado no Secure MCP Tunnel, API key e vínculo do app/conector no ChatGPT.
-- `PLANEJAMENTO.md` e `checklist.txt`: arquivos locais/legados de apoio. Não use como fonte principal de instalação do MCP 1.3.
+- `PLANEJAMENTO.md` e `checklist.txt`: arquivos locais/legados de apoio. Não use como fonte principal de instalação do MCP 1.4.
 
 O MCP não é deployado na OpenAI. Ele roda localmente no computador autorizado e é exposto ao ChatGPT pelo `tunnel-client.exe` usando um Secure MCP Tunnel.
 
-## Diagnóstico multi-chat da 1.4 (em implementação)
+## Diagnóstico multi-chat da 1.4
 
 Antes de usar a branch `mcp-1.4` com vários chats, valide o tunnel com dois chats e apenas fixtures/nonces. A configuração desta branch ativa `observability.requestContextProbe`: cada chamada recebe `requestTraceId`, `mcpRequestId`, `ownerHash`/`ownerSource` e eventos `tool_begin`/`tool_end`/`tool_error` em `logs/activity.jsonl`.
 
-O probe registra somente a presença e o hash de `extra.sessionId`, os nomes de campos de `_meta`/`requestInfo` e, quando existir, o hash de `openai/session` como candidato de owner. Ele não registra valores de session ID, headers, cookies, tokens ou metadata. Nenhum campo é um owner automaticamente: a estratégia de ownership só pode ser definida após provar estabilidade e unicidade no teste real. Desative `observability.requestContextProbe` quando o diagnóstico for concluído.
+O probe registra somente a presença e o hash de `extra.sessionId`, os nomes de campos de `_meta`/`requestInfo` e, quando existir, o hash de `openai/session` como candidato de owner. Ele não registra valores de session ID, headers, cookies, tokens ou metadata. Nesta instalação, após o teste real, somente `_meta.openai/session` é aceito pelo `OwnerResolver`; `extra.sessionId` continua ausente e request ID não é owner. Desative `observability.requestContextProbe` quando o diagnóstico for concluído.
 
 Para carregar as novas ferramentas em uma conexão existente, reinicie o servidor/túnel MCP e atualize a descoberta de ferramentas do conector.
 
@@ -128,12 +158,12 @@ MCP ChatGPT
 
 Observação sobre plano/conta: este fluxo foi validado com ChatGPT Plus pelo mantenedor do projeto. A disponibilidade de apps/conectores MCP, modo desenvolvedor e permissões de escrita pode variar por plano, workspace, permissões administrativas e rollout da OpenAI. Quando a UI diferir da documentação, siga a UI disponível na sua conta e mantenha o MCP restrito a máquinas e repositórios confiáveis.
 
-## Instalação via Git na branch `mcp-1.3`
+## Instalação via Git na branch `mcp-1.4`
 
-Use este caminho quando quiser pegar exatamente a versão com bootstrap autossuficiente do vault, browser seguro, 80 ferramentas e documentação atualizada:
+Use este caminho quando quiser a versão com ownership multi-chat, browser seguro, 80 ferramentas e documentação atualizada:
 
 ```bat
-git clone -b mcp-1.3 https://github.com/tgzx/MCP-ChatGPT.git "MCP ChatGPT"
+git clone -b mcp-1.4 https://github.com/tgzx/MCP-ChatGPT.git "MCP ChatGPT"
 cd /d "MCP ChatGPT"
 install-deps.cmd
 ```
@@ -144,7 +174,7 @@ Depois valide:
 doctor.cmd
 ```
 
-Resultado esperado: JSON com `ok: true`, `version: 1.3.0` e `toolCount: 80`.
+Resultado esperado: JSON com `ok: true`, `version: 1.4.0` e `toolCount: 80`.
 
 ## Instalação a partir de ZIP em outro computador
 

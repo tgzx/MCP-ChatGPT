@@ -1,6 +1,6 @@
-# Ferramentas MCP 1.3
+# Ferramentas MCP 1.4
 
-O servidor publica 80 ferramentas: 33 de terminal/arquivos/browser e 47 semânticas. Os nomes e schemas completos estão disponíveis em tools/list e em `npm run doctor`.
+O servidor publica 80 ferramentas: 33 de terminal/arquivos/browser e 47 semânticas. Os nomes e schemas completos estão disponíveis em tools/list e em `npm run doctor`. A 1.4 preserva esse catálogo e aplica ownership explícito às sessões stateful.
 
 A branch `mcp-1.3` mantém os contratos da `mcp-1.2` e evolui os braços de browser por upsert: modos efêmero, persistente e compatibilidade CDP no `browser_start`, cursor visual overlay, execução planejada em lote, allowlist por sessão, perfis dedicados e encerramento dos browsers criados pelo MCP.
 
