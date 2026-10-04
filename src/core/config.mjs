@@ -26,6 +26,9 @@ const DEFAULT_CONFIG = {
     idleTimeoutMs: 30 * 60 * 1000,
     cdpHost: "127.0.0.1"
   },
+  observability: {
+    requestContextProbe: process.env.MCP_REQUEST_CONTEXT_PROBE === "1"
+  },
   search: {
     skipDirs: ["node_modules", ".git", ".sfdx", ".sf", "dist", "build", ".next", ".angular"]
   }
@@ -51,6 +54,10 @@ export async function loadConfig() {
       browserSecurity: {
         ...DEFAULT_CONFIG.browserSecurity,
         ...(userConfig.browserSecurity || {})
+      },
+      observability: {
+        ...DEFAULT_CONFIG.observability,
+        ...(userConfig.observability || {})
       },
       search: {
         ...DEFAULT_CONFIG.search,

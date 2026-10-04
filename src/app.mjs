@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 import { loadConfig } from "./core/config.mjs";
 import { ROOT_DIR } from "./core/paths.mjs";
+import { createToolFacade } from "./core/toolFacade.mjs";
 import { registerAllTools } from "./tools/index.mjs";
 
 const config = await loadConfig();
@@ -33,7 +34,7 @@ const server = new McpServer({
 
 const context = { config };
 
-registerAllTools(server, context);
+registerAllTools(createToolFacade(server, context), context);
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
