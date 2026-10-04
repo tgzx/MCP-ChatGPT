@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 
 const storage = new AsyncLocalStorage();
+const OWNER_CANDIDATE_META_KEYS = ["openai/session"];
 
 function hashIdentifier(value) {
   return createHash("sha256").update(String(value)).digest("hex").slice(0, 16);
@@ -27,6 +28,20 @@ function safeHeaderNames(headers) {
   return safeKeys(headers);
 }
 
+function ownerCandidateMetaHashes(meta) {
+  const hashes = {};
+
+  for (const key of OWNER_CANDIDATE_META_KEYS) {
+    const value = scalarOrNull(meta?.[key]);
+
+    if (value !== null) {
+      hashes[key] = hashIdentifier(value);
+    }
+  }
+
+  return hashes;
+}
+
 /**
  * Returns only structural transport diagnostics. Values from metadata, headers,
  * cookies and session identifiers are intentionally never persisted verbatim.
@@ -39,6 +54,7 @@ export function createTransportProbe(extra = {}) {
     hasSessionId: sessionId !== null,
     sessionIdHash: sessionId === null ? null : hashIdentifier(sessionId),
     metaKeys: safeKeys(extra?._meta),
+    ownerCandidateMetaHashes: ownerCandidateMetaHashes(extra?._meta),
     requestInfoKeys: safeKeys(requestInfo),
     requestInfoHeaderNames: safeHeaderNames(requestInfo?.headers)
   });

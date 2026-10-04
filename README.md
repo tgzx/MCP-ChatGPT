@@ -57,7 +57,7 @@ O MCP não é deployado na OpenAI. Ele roda localmente no computador autorizado 
 
 Antes de usar a branch `mcp-1.4` com vários chats, valide o tunnel com dois chats e apenas fixtures/nonces. A configuração desta branch ativa `observability.requestContextProbe`: cada chamada recebe `requestTraceId`, `mcpRequestId`, `ownerHash`/`ownerSource` e eventos `tool_begin`/`tool_end`/`tool_error` em `logs/activity.jsonl`.
 
-O probe registra somente a presença e o hash de `extra.sessionId`, além de nomes de campos de `_meta` e `requestInfo`; ele não registra valores de session ID, headers, cookies, tokens ou metadata. `sessionId` não é um owner automaticamente: a estratégia de ownership só pode ser definida após provar estabilidade e unicidade no teste real. Desative `observability.requestContextProbe` quando o diagnóstico for concluído.
+O probe registra somente a presença e o hash de `extra.sessionId`, os nomes de campos de `_meta`/`requestInfo` e, quando existir, o hash de `openai/session` como candidato de owner. Ele não registra valores de session ID, headers, cookies, tokens ou metadata. Nenhum campo é um owner automaticamente: a estratégia de ownership só pode ser definida após provar estabilidade e unicidade no teste real. Desative `observability.requestContextProbe` quando o diagnóstico for concluído.
 
 Para carregar as novas ferramentas em uma conexão existente, reinicie o servidor/túnel MCP e atualize a descoberta de ferramentas do conector.
 

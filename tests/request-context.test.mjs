@@ -12,7 +12,7 @@ test("transport probe preserves structure without persisting session values", ()
   const secretSession = "session-secret-value";
   const probe = createTransportProbe({
     sessionId: secretSession,
-    _meta: { client: "example", token: "must-not-appear" },
+    _meta: { client: "example", token: "must-not-appear", "openai/session": "candidate-secret-value" },
     requestInfo: {
       headers: new Headers({ authorization: "Bearer must-not-appear", "x-client": "fixture" }),
       remoteAddress: "127.0.0.1"
@@ -21,9 +21,11 @@ test("transport probe preserves structure without persisting session values", ()
 
   assert.equal(probe.hasSessionId, true);
   assert.equal(probe.sessionIdHash.length, 16);
-  assert.deepEqual(probe.metaKeys, ["client", "token"]);
+  assert.deepEqual(probe.metaKeys, ["client", "openai/session", "token"]);
+  assert.equal(probe.ownerCandidateMetaHashes["openai/session"].length, 16);
   assert.deepEqual(probe.requestInfoHeaderNames, ["authorization", "x-client"]);
   assert.equal(JSON.stringify(probe).includes(secretSession), false);
+  assert.equal(JSON.stringify(probe).includes("candidate-secret-value"), false);
   assert.equal(JSON.stringify(probe).includes("must-not-appear"), false);
 });
 
