@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { launchBrowserSession } from "./browser.mjs";
+import { acquireLease, releaseLease, renewLease } from "./leaseManager.mjs";
 
 const sessions = new Map();
 const MAX_EVENTS = 200;
@@ -56,6 +57,10 @@ export async function createBrowserSession(config, options = {}) {
   const actionPace = options.actionPace || (visualMode === "demo" ? "slow" : "normal");
   const cursorEnabled = options.cursor ?? (!headless && visualMode !== "ux");
   const requestedProfileName = options.profileName || (mode === "compatibility" ? "compatibility" : "default");
+  const profileResource = mode === "ephemeral" ? null : `browser-profile:${requestedProfileName}`;
+  const profileLease = profileResource
+    ? acquireLease(owner, profileResource, config.browserSecurity?.idleTimeoutMs || 30 * 60 * 1000)
+    : null;
 
   if (mode !== "ephemeral") {
     const existing = [...sessions.values()].find(session => session.profileName === requestedProfileName);
@@ -65,14 +70,20 @@ export async function createBrowserSession(config, options = {}) {
     }
   }
 
-  const launched = await launchBrowserSession(config, {
-    ...options,
-    mode,
-    headless,
-    profileName: requestedProfileName,
-    width,
-    height
-  });
+  let launched;
+  try {
+    launched = await launchBrowserSession(config, {
+      ...options,
+      mode,
+      headless,
+      profileName: requestedProfileName,
+      width,
+      height
+    });
+  } catch (error) {
+    if (profileLease) releaseLease(owner, profileLease.leaseId);
+    throw error;
+  }
 
   const { browser, context, page, browserName, profileName, profileDir, ownedProcess, cdpPort } = launched;
   const sessionId = createSessionId();
@@ -104,7 +115,8 @@ export async function createBrowserSession(config, options = {}) {
     refs: new Map(),
     lastSnapshotAt: null,
     ownerId: owner.id,
-    ownerHash: owner.hash
+    ownerHash: owner.hash,
+    profileLeaseId: profileLease?.leaseId || null
   };
 
   attachPageEvents(session, page);
@@ -171,6 +183,9 @@ export function getBrowserSession(sessionId, owner) {
   }
 
   session.lastUsedAt = nowIso();
+  if (session.profileLeaseId) {
+    renewLease(owner, session.profileLeaseId, 30 * 60 * 1000);
+  }
   return session;
 }
 export function listBrowserSessions(owner) {
@@ -217,6 +232,10 @@ export async function closeBrowserSession(sessionId, owner) {
 
   if (session.ownedProcess?.child && !session.ownedProcess.child.killed) {
     session.ownedProcess.child.kill();
+  }
+
+  if (session.profileLeaseId) {
+    await releaseLease(owner, session.profileLeaseId);
   }
 
   return { closed: true, sessionId };
