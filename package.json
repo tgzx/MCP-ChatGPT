@@ -14,7 +14,7 @@
     "doctor": "node src/app.mjs --doctor",
     "install-browsers": "npx playwright install chromium",
     "check": "node scripts/check.mjs",
-    "test": "node --test tests/semantic-tools.test.mjs tests/request-context.test.mjs tests/process-owner.test.mjs",
+    "test": "node --test tests/semantic-tools.test.mjs tests/request-context.test.mjs tests/process-owner.test.mjs tests/multichat-ownership-stress.test.mjs",
     "test:local": "node scripts/test-local.mjs",
     "test:tools": "node tests/isolated-tools.mjs"
   }
