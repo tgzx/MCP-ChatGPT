@@ -1,6 +1,76 @@
 # MCP ChatGPT Full PC Dev
 
-## MCP 1.3
+Servidor MCP local para ampliar a capacidade operacional de agentes de IA no Windows. O ChatGPT, por meio do PC Controller, pode consultar arquivos, executar comandos, controlar sessões dedicadas de navegador, investigar projetos e trabalhar com memória externa em Vault e cadernos de atividade.
+
+**Versão atual desta branch: 1.5.0 — 80 ferramentas — validada no Windows e funcionalmente pelo Secure MCP Tunnel.**
+
+O princípio do projeto é o básico que funciona: dar à IA acesso às ferramentas e informações necessárias, sem tentar substituir seu raciocínio por automações rígidas. O servidor roda localmente; o túnel é a ponte de acesso, não uma implantação do MCP na nuvem.
+
+## MCP 1.5
+
+A branch `mcp-1.5` parte da `mcp-1.3`, preserva as 80 ferramentas existentes e suas capacidades. Não adiciona dependências obrigatórias, ferramentas semânticas, serviços permanentes, novos bloqueios de busca ou redução da qualidade das capturas.
+
+### O que mudou na prática
+
+| Capacidade | MCP 1.3 | MCP 1.5 |
+|---|---|---|
+| Leitura de arquivos | Corte sem aviso explícito | Aviso, revisão do arquivo e continuação por offset; seleção de linhas |
+| Saída extensa de terminal | Retorno limitado; recuperação dependia do tipo de execução | Recuperação por canal, sem repetir o comando |
+| Listagem de processos | Detalhada | Modo enxuto opcional e filtro por atividade |
+| Histórico de processos | Acúmulo em RAM | Persistência no SSD quando necessário, inclusive processos start_ps encerrados |
+| Captura avulsa | Inicializa navegador a cada chamada | Reutiliza navegador ocioso, com contexto isolado por captura |
+| Diagnóstico | Registro de operações | Duração, volume, status, correlação e rotação de logs |
+| Vault | Caminho legado de pré-instrução | Reconhece AI_PREINSTRUCTION.md e alias legado |
+
+O limite padrão de `read_file` e `ps` permanece em 120.000 caracteres (por canal no terminal). O máximo configurável de leitura é 500.000 por chamada. O limite da resposta não impede acesso ao restante do conteúdo. A IA pode consultar trechos relevantes sem scripts auxiliares nem reexecução de comandos; não há carregamento automático de logs no contexto.
+
+### Exemplos de uso das ferramentas existentes
+
+- `read_file`: quando a resposta indicar `hasMore`, repetir com `startOffset: nextOffset` e a `revision` recebida. Para linhas específicas, usar `startLine` e `lineCount`. Se a revisão mudar, reiniciar a leitura. Suporte a UTF-16 com BOM e preservação de Unicode.
+- `ps` / `start_ps`: informar `activityId` ou `subactivityId` real quando houver caderno associado. Comandos avulsos continuam possíveis sem esses parâmetros.
+- `read_process`: quando houver `sessionId`, usar `stdoutOffset: 0` e `stderrOffset: 0` para recuperar o início e avançar pelos offsets retornados. `outputPending` indica que a saída ainda pode crescer.
+- `list_processes`: usar `detailed: false` para metadados, `activityId` para filtrar a atividade e `includePs: true` para incluir execuções ps retidas. O modo detalhado anterior continua disponível.
+- `screenshot_url`: mantém PNG, fullPage e resolução solicitada, respeita `waitMs: 0` e reutiliza o navegador descartável por até 30 segundos ociosos. Sessões autenticadas e perfis dedicados não são reaproveitados por esse mecanismo.
+
+### Memória operacional e logs
+
+Vault e cadernos são a memória externa da IA. Código-fonte e ambiente são as fontes do estado real. Logs do MCP são evidências técnicas temporárias, não memória cognitiva, histórico integral da conversa ou KV cache.
+
+- Logs de execuções vinculadas ficam em `<caderno>/_mcp_logs/processes/<instanceId>/<runtimeId>/<executionId>/`.
+- Sem vínculo explícito, ficam em `%LOCALAPPDATA%/MCP-ChatGPT/<instanceId>/unassigned/`.
+- Diagnósticos internos ficam em `%LOCALAPPDATA%/MCP-ChatGPT/<instanceId>/diagnostics/`, com rotação padrão de 10 MiB, sem exclusão automática.
+- Após reiniciar o MCP, consultar arquivos persistidos diretamente pelo caderno ou logPath. IDs de execução anteriores podem não existir no novo runtime.
+- Não carregar logs brutos automaticamente na retomada do caderno; preservar descobertas, decisões e evidências úteis de forma concisa.
+
+**Limpeza exclusivamente manual, mediante solicitação do usuário.** Não há agendador, daemon ou autodestruição. A referência de 14 dias é ajustável, não uma obrigação de exclusão.
+
+```powershell
+# Simular: não apaga arquivos
+npm run logs:dry-run
+
+# Aplicar somente quando autorizado
+node scripts/cleanup-logs.mjs --apply --days=14
+```
+
+Preservar processos ativos, logs incertos, evidências fixadas com .keep, Vault, planos e demais arquivos do caderno. O script verifica um resumo antes de remover o log bruto elegível. Logs operacionais podem conter dados sensíveis e ser replicados pela sincronização de cadernos; não compartilhar nem versionar esses dados.
+
+### Resultados verificados
+
+| Cenário | Resultado |
+|---|---|
+| Leitura pelo túnel | 179.998 caracteres recuperados exatamente em 120.000 + 59.998 |
+| Terminal pelo túnel | 179.996 caracteres recuperados sem reexecução, stderr e exit code preservados |
+| Capturas pelo túnel | Primeira captura: 506 ms internos; seguintes: 134–190 ms, média ~170 ms (redução de ~66%); PNGs idênticos na série comparada |
+| Benchmark sintético de logs (32 MiB) | Heap adicional de ~32,06 MiB para ~75,2 KiB; hash do conteúdo igual; escrita de ~42 para ~83 ms |
+| Regressão local do snapshot publicado | 27 testes principais, 11 da 1.5 e 23 STDIO aprovados; zero falhas, com 1 e 5 skips nas respectivas suítes principal/local |
+
+Os tempos de screenshot são internos ao servidor; o tempo total observado no conector variou entre ~1,4 e ~2,2 segundos. A medição de heap é sintética, não a RAM total do MCP. Não há medição de economia total de tokens nem garantia de aceleração equivalente em todas as tarefas.
+
+**Status:** homologação funcional em um computador e uma conversa concluída. Isolamento automático entre chats/computadores, crash abrupto, árvores arbitrárias de processos e cenário de pipes herdados Windows ainda não estão plenamente validados. Não presumir ownership por chat apenas pelo túnel; usar identificadores explícitos.
+
+Mais detalhes: [documentação técnica da 1.5](docs/mcp-1.5.md).
+
+## Histórico — MCP 1.3
 
 A branch `mcp-1.3` parte da `mcp-1.2`, preserva o catálogo existente por upsert e publica 80 ferramentas. A nova fatia evolui browser com perfis dedicados, modo compatibilidade CDP, cursor visual overlay, execução planejada em lote e allowlist por sessão. Servidor e pacote anunciam a mesma versão: `1.3.0`.
 
@@ -22,7 +92,7 @@ Contrato operacional para agentes:
 - QA visual da IA: usar `visualMode: "ux"` para capturas limpas; o cursor não deve contaminar screenshot/análise visual.
 - QA funcional/UX da IA: não usar `browser_run_actions` rápido como única evidência. Para validar comportamento, intercalar ação, `browser_snapshot`, `browser_screenshot` e `browser_console`; `browser_click`, `browser_fill`, `browser_key`, `browser_hover` e `browser_wait` são adequados para checkpoints passo a passo.
 
-## MCP 1.2
+## Histórico — MCP 1.2
 
 A branch `mcp-1.2` parte da `mcp-1.1`, mantém as 30 ferramentas da master e publica 47 ferramentas semânticas, totalizando 77 ferramentas. A nova fatia adiciona bootstrap autossuficiente do vault com diagnóstico, plano dry-run, reparo idempotente e aplicação explícita de bootstrap. Servidor e pacote anunciam a mesma versão: `1.2.0`.
 
@@ -38,26 +108,25 @@ A branch `mcp-1.1` adicionou as ferramentas semânticas de cadernos, arquivos/en
 
 - Contratos, exemplos e limites: [ferramentas semânticas](docs/semantic-tools.md).
 - Como executar as suítes de teste: [testes](tests/README.md).
-- Pendências e validações da versão atual: [radar da 1.3](docs/mcp-1.3-radar.md).
+- Versão atual: [documentação técnica da 1.5](docs/mcp-1.5.md).
+- Histórico: [radar da 1.3](docs/mcp-1.3-radar.md).
 - Histórico da versão anterior: [radar da 1.2](docs/mcp-1.2-radar.md).
 - `npm test`: testes dos novos contratos com arquivos/Git reais e Salesforce simulado.
 - `npm run test:local`: contratos locais via stdio real, sem acessar org Salesforce.
 - `npm run check`: sintaxe de todos os módulos de código e teste.
 - `npm run doctor`: versão, configuração e lista completa das 80 ferramentas.
+- `npm run test:1.5`: regressão de leitura, terminal, logs, processos, navegador e auditoria com dados fictícios.
 
 ## Fonte de verdade da documentação
 
-- `README.md`: guia principal e atualizado para instalação, configuração e operação do MCP 1.3.
-- `TUNNEL_SETUP.md`: guia focado no Secure MCP Tunnel, API key e vínculo do app/conector no ChatGPT.
-- `PLANEJAMENTO.md` e `checklist.txt`: arquivos locais/legados de apoio. Não use como fonte principal de instalação do MCP 1.3.
+- `README.md`: guia principal e atualizado para instalação, configuração e operação do MCP 1.5.
+- `TUNNEL_SETUP.md`: guia complementar de configuração do túnel, escrito para a 1.2; para versão e contagem atuais, prevalece este README (1.5.0 / 80 ferramentas).
+- `docs/mcp-1.5.md`: contratos, exemplos de uso e limitações da versão.
+- `PLANEJAMENTO.md` e `checklist.txt`: arquivos locais/legados de apoio. Não use como fonte principal de instalação do MCP 1.5.
 
 O MCP não é deployado na OpenAI. Ele roda localmente no computador autorizado e é exposto ao ChatGPT pelo `tunnel-client.exe` usando um Secure MCP Tunnel.
 
 Para carregar as novas ferramentas em uma conexão existente, reinicie o servidor/túnel MCP e atualize a descoberta de ferramentas do conector.
-
-MVP de servidor MCP local para permitir que o ChatGPT use um computador Windows por meio do OpenAI Secure MCP Tunnel.
-
-Este projeto nasceu para funcionar como um "PC Controller" simples: o ChatGPT descobre ferramentas MCP, chama essas ferramentas pelo tunnel e o servidor local executa ações no PC autorizado.
 
 ## Status atual
 
@@ -74,11 +143,11 @@ ChatGPT
 → ferramentas como list_directory, read_file e ps
 ```
 
-Teste real validado: o ChatGPT conseguiu listar a pasta do projeto usando a ferramenta `list_directory`.
+Além de listagem de arquivos, foram validados pelo túnel real os novos contratos de leitura, terminal, logs, filtros de processos, start/stop/timeout e screenshot da versão 1.5.
 
 ## Ferramentas disponíveis
 
-A `mcp-1.3` expõe 80 ferramentas. A lista completa com contratos e limites fica em `docs/semantic-tools.md` e também pode ser conferida por `npm run doctor`.
+A `mcp-1.5` expõe 80 ferramentas. A lista completa com contratos e limites fica em `docs/semantic-tools.md` e também pode ser conferida por `npm run doctor`.
 
 Resumo por grupo:
 
@@ -96,17 +165,22 @@ Resumo por grupo:
 
 ```txt
 MCP ChatGPT
-├─ config/settings.json
+├─ config/settings.json     # configuração local opcional
 ├─ src/app.mjs
 ├─ src/core
 ├─ src/tools
+├─ scripts/                 # testes, benchmark, limpeza manual e pacote
+├─ tests/
+├─ docs/
+├─ package.json
+├─ package-lock.json
 ├─ install-deps.cmd
 ├─ doctor.cmd
 ├─ run-mcp.cmd
 ├─ tunnel-init.cmd
 ├─ tunnel-doctor.cmd
 ├─ tunnel-run.cmd
-├─ tunnel-client.exe
+├─ tunnel-client.exe        # obtido separadamente
 ├─ README.md
 └─ TUNNEL_SETUP.md
 ```
@@ -122,12 +196,12 @@ MCP ChatGPT
 
 Observação sobre plano/conta: este fluxo foi validado com ChatGPT Plus pelo mantenedor do projeto. A disponibilidade de apps/conectores MCP, modo desenvolvedor e permissões de escrita pode variar por plano, workspace, permissões administrativas e rollout da OpenAI. Quando a UI diferir da documentação, siga a UI disponível na sua conta e mantenha o MCP restrito a máquinas e repositórios confiáveis.
 
-## Instalação via Git na branch `mcp-1.3`
+## Instalação via Git na branch `mcp-1.5`
 
-Use este caminho quando quiser pegar exatamente a versão com bootstrap autossuficiente do vault, browser seguro, 80 ferramentas e documentação atualizada:
+Use este caminho para instalar a versão 1.5 com as 80 ferramentas e as melhorias de recuperação, desempenho e gerenciamento de processos:
 
 ```bat
-git clone -b mcp-1.3 https://github.com/tgzx/MCP-ChatGPT.git "MCP ChatGPT"
+git clone -b mcp-1.5 https://github.com/tgzx/MCP-ChatGPT.git "MCP ChatGPT"
 cd /d "MCP ChatGPT"
 install-deps.cmd
 ```
@@ -138,7 +212,7 @@ Depois valide:
 doctor.cmd
 ```
 
-Resultado esperado: JSON com `ok: true`, `version: 1.3.0` e `toolCount: 80`.
+Resultado esperado: JSON com `ok: true`, `version: 1.5.0` e `toolCount: 80`.
 
 ## Instalação a partir de ZIP em outro computador
 
@@ -307,7 +381,7 @@ Settings
 → Scan Tools / Criar
 ```
 
-Se tudo estiver certo, o ChatGPT vai escanear as ferramentas e exibir as actions do MCP. Para MCP 1.3, o esperado é descobrir 80 ferramentas.
+Se tudo estiver certo, o ChatGPT vai escanear as ferramentas e exibir as actions do MCP. Para MCP 1.5, o esperado é descobrir 80 ferramentas e os parâmetros novos de read_file, ps, read_process e list_processes.
 
 Quando alterar ferramentas depois, reinicie o servidor/tunnel e use o recurso de Scan Tools / Refresh / recriar app conforme a UI permitir. Algumas contas/workspaces podem manter um snapshot das actions aprovadas, então novas ferramentas ou mudanças de schema podem não aparecer até nova revisão/atualização do app/conector.
 
@@ -322,10 +396,30 @@ Use o PC Controller para listar a pasta C:\Users\SEU_USUARIO\Documents\MCP ChatG
 Ou:
 
 ```txt
-Use o PC Controller e leia o arquivo C:\Users\SEU_USUARIO\Documents\MCP ChatGPT\checklist.txt.
+Use o PC Controller e leia o arquivo C:\Users\SEU_USUARIO\Documents\MCP ChatGPT\README.md.
 ```
 
 Se a resposta listar arquivos da máquina, o tunnel está funcional.
+
+## Como encerrar e verificar o túnel
+
+Feche a janela que executa `tunnel-run.cmd` (ou interrompa com Ctrl+C). Em um **novo PowerShell**, execute:
+
+```powershell
+$p = @(Get-CimInstance Win32_Process | Where-Object {
+    $_.Name -eq 'tunnel-client.exe' -or
+    ($_.Name -eq 'node.exe' -and $_.CommandLine -match 'src[\\/]app\.mjs')
+})
+
+if ($p.Count -eq 0) {
+    Write-Host "OK - MCP e Tunnel encerrados." -ForegroundColor Green
+} else {
+    Write-Host "ATENCAO - Processos ainda ativos:" -ForegroundColor Red
+    $p | Format-List ProcessId, Name, CommandLine
+}
+```
+
+Execute antes e alguns segundos depois de fechar a janela para confirmar a detecção. O comando apenas consulta processos: não encerra nada. Se houver resultados, confira o caminho e PID da instalação correta; outras aplicações Node.js ou túneis podem aparecer. Não encerre todos os processos Node indiscriminadamente. Fechar a janela não garante que processos desacoplados ou mecanismos de reinicialização também terminaram. Ao trocar de computador, valide o encerramento no computador anterior antes de conectar o próximo.
 
 ## Pegadinha crítica que quebrou o MVP
 
@@ -442,14 +536,31 @@ Se a porta estiver ocupada, troque para outra porta livre ou encerre o processo 
 A key é usada apenas no terminal como `CONTROL_PLANE_API_KEY`.
 
 Não grave a key no YAML, no README ou no Git.
-## Publicação / ZIP do MVP
+## Publicação / ZIP do projeto
 
-Antes de zipar para outra máquina, recomenda-se não incluir:
+A 1.5 oferece um script de empacotamento com manifesto de arquivos-fonte. Para conferir sem gerar ZIP:
+
+```powershell
+powershell -NoProfile -File scripts/package-release.ps1
+```
+
+Para gerar um novo pacote, informe um caminho de destino que ainda não exista:
+
+```powershell
+powershell -NoProfile -File scripts/package-release.ps1 -Create -OutputPath "C:\Temp\MCP-ChatGPT-1.5.zip"
+```
+
+O pacote exclui configuração local, binário do túnel, perfis autenticados, Git, logs, screenshots e dependências instaladas. Preserve o package-lock.json para instalação reproduzível com npm ci. Obtenha o binário do túnel separadamente.
+
+Antes de zipar manualmente para outra máquina, não incluir:
 
 ```txt
 node_modules
 logs
 screenshots temporários
+browser-profiles
+config/settings.json local
+Vault e cadernos pessoais
 chaves de API
 ```
 
@@ -485,13 +596,13 @@ tunnel-run.cmd
 - Fluxo validado: tunnel criado na OpenAI Platform, API key usada localmente como `CONTROL_PLANE_API_KEY`, app/conector vinculado no ChatGPT e servidor MCP local exposto pelo `tunnel-client.exe`.
 - O MCP não foi deployado na OpenAI; ele continuou rodando localmente.
 - Ferramentas descobertas pelo ChatGPT: sim.
-- Teste real: `list_directory` funcionou.
+- Testes reais da 1.5: leitura paginada, recuperação de saída, processos, logs por caderno e PNG, conforme a seção de resultados.
 
 ## Dependências e pré-requisitos detalhados
 
 ### Dependências externas obrigatórias
 
-Estas dependências precisam existir na máquina antes do MVP funcionar:
+Estas dependências precisam existir na máquina antes do MCP funcionar:
 
 - Windows.
 - Node.js LTS, incluindo `node` e `npm` no PATH.
@@ -540,17 +651,16 @@ Ou seja, ele instala:
 - navegador Chromium do Playwright.
 ### O que o ZIP não precisa levar
 
-Para distribuir o MVP em ZIP, normalmente não é necessário incluir:
+Para distribuir em ZIP, não incluir:
 
 ```txt
 node_modules
-package-lock.json, se quiser reinstalação limpa
 logs
 screenshots temporários
 chaves de API
 ```
 
-Ao abrir em outra máquina, rode `install-deps.cmd` para reconstruir as dependências.
+Ao abrir em outra máquina, rode `install-deps.cmd` para reconstruir as dependências, ou `npm ci` seguido de `npx playwright install chromium` para utilizar o lockfile.
 
 ### Verificação rápida das dependências
 
