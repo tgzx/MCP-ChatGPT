@@ -262,3 +262,6 @@ export function getBrowserRef(session, ref) {
 
   return target;
 }
+export async function closeEphemeralBrowserSessions() {
+  return Promise.allSettled([...sessions.values()].filter(s=>s.mode==="ephemeral").map(s=>closeBrowserSession(s.sessionId)));
+}

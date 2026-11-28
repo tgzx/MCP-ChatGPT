@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { jsonResult, textResult } from "../core/result.mjs";
 import { appendLog } from "../core/logger.mjs";
+import { createHash } from "node:crypto";
 import { normalizePath } from '../core/paths.mjs';
 
 async function walkNames(root, pattern, results, options) {
@@ -97,16 +98,59 @@ export function registerFilesystemTools(server, context) {
 
   server.tool(
     "read_file",
-    "Lê arquivo de texto.",
+    "Lê arquivo de texto; se parcial, use nextOffset e revision para continuar.",
     {
       targetPath: z.string(),
-      maxChars: z.number().int().min(100).max(500000).default(120000)
+      maxChars: z.number().int().min(100).max(500000).default(120000),
+      startOffset: z.number().int().min(0).optional(),
+      startLine: z.number().int().min(1).optional(),
+      lineCount: z.number().int().min(1).optional(),
+      revision: z.string().optional()
     },
-    async ({ targetPath, maxChars }) => {
+    async ({ targetPath, maxChars, startOffset, startLine, lineCount, revision }) => {
       const p = normalizePath(targetPath, context.config);
-      const content = await fs.readFile(p, "utf8");
-
-      return textResult(content.slice(0, maxChars));
+      const bytes = await fs.readFile(p);
+      // Preserve existing UTF-8 behavior (including BOM); decode UTF-16 BOM explicitly.
+      const content = bytes[0] === 255 && bytes[1] === 254
+        ? bytes.subarray(2).toString("utf16le")
+        : bytes[0] === 254 && bytes[1] === 255
+          ? new TextDecoder("utf-16be").decode(bytes.subarray(2))
+          : bytes.toString("utf8");
+      const version = createHash("sha256").update(bytes).digest("hex");
+      if (revision !== undefined && revision !== version) throw new Error("Arquivo alterado desde a leitura anterior; reinicie a leitura.");
+      let from = startOffset ?? 0;
+      if (startOffset === undefined && startLine !== undefined) {
+        for (let line = 1; line < startLine; line++) {
+          const newline = content.indexOf("\n", from);
+          if (newline < 0) { from = content.length; break; }
+          from = newline + 1;
+        }
+      }
+      if (from > content.length) throw new Error("startOffset excede o tamanho do arquivo.");
+      if (from > 0 && /[\uDC00-\uDFFF]/.test(content[from] || "") && /[\uD800-\uDBFF]/.test(content[from - 1])) throw new Error("startOffset divide um caractere Unicode.");
+      let requestedEnd = content.length;
+      if (lineCount !== undefined) {
+        let cursor = from;
+        for (let n = 0; n < lineCount; n++) {
+          const newline = content.indexOf("\n", cursor);
+          if (newline < 0) { cursor = content.length; break; }
+          cursor = newline + 1;
+        }
+        requestedEnd = cursor;
+      }
+      let end = Math.min(requestedEnd, from + maxChars);
+      if (end < content.length && /[\uD800-\uDBFF]/.test(content[end - 1] || "") && /[\uDC00-\uDFFF]/.test(content[end])) end--;
+      const result = textResult(content.slice(from, end));
+      if (end < content.length || from > 0 || startLine !== undefined || startOffset !== undefined || lineCount !== undefined) {
+        result.content.push({ type: "text", text: JSON.stringify({
+          truncated: end < requestedEnd, hasMore: end < content.length,
+          totalChars: content.length, returnedChars: end - from, startOffset: from, endOffset: end,
+          nextOffset: end < content.length ? end : null, revision: version,
+          offsetUnit: "UTF-16 code units",
+          note: end < content.length ? "Leitura parcial. Para continuar, chame read_file com targetPath, nextOffset como startOffset e revision." : "Fim do arquivo."
+        }) });
+      }
+      return result;
     }
   );
 

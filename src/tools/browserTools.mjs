@@ -2,7 +2,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 
-import { launchHeadlessBrowser } from "../core/browser.mjs";
+import { acquireScreenshotBrowser } from "../core/screenshotPool.mjs";
+import { randomUUID } from "node:crypto";
 import { appendLog } from "../core/logger.mjs";
 import { imageResult } from "../core/result.mjs";
 import { SCREENSHOT_DIR } from "../core/paths.mjs";
@@ -17,7 +18,7 @@ export function registerBrowserTools(server, context) {
     "Abre uma URL em Edge headless, com fallback Chromium, e retorna screenshot.",
     {
       url: z.string(),
-      waitMs: z.number().int().min(0).max(30000).default(context.config.browser?.waitMs || 1500),
+      waitMs: z.number().int().min(0).max(30000).default(context.config.browser?.waitMs ?? 1500),
       fullPage: z.boolean().default(context.config.browser?.fullPage ?? true),
       width: z.number().int().min(320).max(3840).default(context.config.browser?.width || 1440),
       height: z.number().int().min(240).max(2160).default(context.config.browser?.height || 1000),
@@ -30,11 +31,12 @@ export function registerBrowserTools(server, context) {
         recursive: true
       });
 
-      const outputPath = path.join(SCREENSHOT_DIR, `url-${timestamp()}.png`);
+      const outputPath = path.join(SCREENSHOT_DIR, `url-${timestamp()}-${randomUUID()}.png`);
 
-      const { browser, browserName } = await launchHeadlessBrowser(context.config);
-
-      const page = await browser.newPage({
+      const { browser, browserName, release } = await acquireScreenshotBrowser(context.config);
+      let page;
+      try {
+      page = await browser.newPage({
         viewport: {
           width,
           height
@@ -57,7 +59,6 @@ export function registerBrowserTools(server, context) {
 
       let response = null;
 
-      try {
         response = await page.goto(url, {
           waitUntil,
           timeout: 60000
@@ -74,8 +75,6 @@ export function registerBrowserTools(server, context) {
           path: outputPath,
           fullPage
         });
-
-        await browser.close();
 
         await appendLog("screenshot_url", {
           url,
@@ -100,13 +99,13 @@ export function registerBrowserTools(server, context) {
 
         return imageResult(note, buffer.toString("base64"));
       } catch (error) {
-        await browser.close();
-
         throw new Error([
           `Falha ao abrir URL em modo headless: ${url}`,
           `Browser usado: ${browserName}`,
           error.message
         ].join("\n"));
+      } finally {
+        try { if (page) await page.context().close(); } finally { release(); }
       }
     }
   );

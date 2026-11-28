@@ -10,7 +10,7 @@ export function textResult(value) {
 }
 
 export function jsonResult(value) {
-  return textResult(JSON.stringify(value, null, 2));
+  return textResult(JSON.stringify(value));
 }
 
 export function imageResult(note, base64, mimeType = "image/png") {

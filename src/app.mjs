@@ -5,6 +5,11 @@ import { readFile } from 'node:fs/promises';
 import { loadConfig } from "./core/config.mjs";
 import { ROOT_DIR } from "./core/paths.mjs";
 import { registerAllTools } from "./tools/index.mjs";
+import { closeDiagnosticLog } from "./core/logger.mjs";
+import { stopTemporaryPrograms } from "./core/semantic.mjs";
+import { shutdownTemporaryExecutions } from "./core/processStore.mjs";
+import { closeScreenshotPools } from "./core/screenshotPool.mjs";
+import { closeEphemeralBrowserSessions } from "./core/browserStore.mjs";
 
 const config = await loadConfig();
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
@@ -37,3 +42,17 @@ registerAllTools(server, context);
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
+let shuttingDown = false;
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  await Promise.allSettled([shutdownTemporaryExecutions(),stopTemporaryPrograms(),closeScreenshotPools(true),closeEphemeralBrowserSessions()]);
+  await server.close().catch(()=>{});
+  await closeDiagnosticLog(config);
+  // Do not force process.exit: intentionally persistent child processes and browser sessions
+  // must not be killed or lose their output on an ordinary transport disconnect.
+}
+process.stdin.once("end", shutdown);
+process.stdin.once("close", shutdown);
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);

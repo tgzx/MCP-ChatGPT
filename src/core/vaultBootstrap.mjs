@@ -74,7 +74,7 @@ const SCHEMA = `# Schema do AI Memory Vault
 - 30_DOMAINS/INDEX.md
 - 80_MISC/INDEX.md
 - 90_SYSTEM/INDEX.md
-- 90_SYSTEM/CHATGPT_PREINSTRUCTION.md
+- 90_SYSTEM/AI_PREINSTRUCTION.md
 - 90_SYSTEM/PROTOCOL.md
 - 90_SYSTEM/SCHEMA.md
 - 90_SYSTEM/VAULT_ID.md
@@ -133,7 +133,7 @@ export function expectedVaultStructure(roots) {
   const files = new Map([
     [path.join(roots.vaultRoot, '00_INDEX.md'), ROOT_INDEX],
     [path.join(roots.vaultRoot, '01_PROFILE', 'forma-de-trabalhar.md'), FORMA_DE_TRABALHAR],
-    [path.join(roots.vaultRoot, '90_SYSTEM', 'CHATGPT_PREINSTRUCTION.md'), PREINSTRUCTION],
+    [roots.preinstructionPath, PREINSTRUCTION],
     [path.join(roots.vaultRoot, '90_SYSTEM', 'PROTOCOL.md'), PROTOCOL],
     [path.join(roots.vaultRoot, '90_SYSTEM', 'SCHEMA.md'), SCHEMA],
     [path.join(roots.vaultRoot, '90_SYSTEM', 'VAULT_ID.md'), vaultIdContent],
@@ -159,7 +159,7 @@ async function classifyPath(p, expectedType) {
 
 async function findBootstrapSources() {
   const downloads = process.platform === 'win32' && process.env.USERPROFILE ? path.join(process.env.USERPROFILE, 'Downloads') : path.join(os.homedir(), 'Downloads');
-  const patterns = [/^CHATGPT_PREINSTRUCTION.*\.md$/i, /^AI_MEMORY_VAULT.*\.md$/i, /^AI_Memory_Vault.*\.md$/i, /^FORMA_DE_TRABALHAR.*\.md$/i, /^forma-de-trabalhar.*\.md$/i];
+  const patterns = [/^(?:AI|CHATGPT)_PREINSTRUCTION.*\.md$/i, /^AI_MEMORY_VAULT.*\.md$/i, /^AI_Memory_Vault.*\.md$/i, /^FORMA_DE_TRABALHAR.*\.md$/i, /^forma-de-trabalhar.*\.md$/i];
   if (!(await exists(downloads))) return { downloads, matches: [] };
   const entries = await fs.readdir(downloads, { withFileTypes: true }).catch(() => []);
   return {

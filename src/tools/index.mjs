@@ -8,7 +8,11 @@ import { registerProjectTools } from './projectTools.mjs';
 import { registerSalesforceTools } from './salesforceTools.mjs';
 import { registerEvidenceTools } from './evidenceTools.mjs';
 
+import { auditedHandler } from "../core/logger.mjs";
+
 export function registerAllTools(server, context) {
+  const original = server;
+  server = { tool(name, description, schema, handler) { return original.tool(name, description, schema, auditedHandler(name, handler, context.config)); } };
   registerTerminalTools(server, context);
   registerFilesystemTools(server, context);
   registerBrowserTools(server, context);

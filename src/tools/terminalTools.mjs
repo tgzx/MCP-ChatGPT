@@ -5,47 +5,45 @@ import {
   startShellProcess,
   readProcessSession,
   stopProcessSession,
-  listProcessSessions
+  listProcessSessions,
+  processPage
 } from "../core/processStore.mjs";
 
-function limit(value, maxChars) {
-  return String(value || "").slice(-Number(maxChars || 120000));
-}
+const destination = { activityId: z.string().optional(), subactivityId: z.string().optional() };
 
 export function registerTerminalTools(server, context) {
   server.tool(
     "ps",
-    "Executa um comando PowerShell no PC.",
+    "Executa PowerShell; informe activityId do caderno quando aplicável.",
     {
       command: z.string(),
       cwd: z.string().default(process.cwd()),
-      timeoutMs: z.number().int().min(1000).max(300000).default(60000)
+      timeoutMs: z.number().int().min(1000).max(300000).default(60000),
+      maxChars: z.number().int().min(1000).max(500000).optional(),
+      ...destination
     },
-    async ({ command, cwd, timeoutMs }) => {
+    async ({ command, cwd, timeoutMs, maxChars, activityId, subactivityId }) => {
       const result = await runShellCommand(command, {
         cwd,
-        timeoutMs,
+        timeoutMs, maxChars, activityId, subactivityId,
         config: context.config
       });
 
-      return jsonResult({
-        exitCode: result.exitCode,
-        stdout: limit(result.stdout, context.config.maxOutputChars),
-        stderr: limit(result.stderr, context.config.maxOutputChars)
-      });
+      return jsonResult(result);
     }
   );
 
   server.tool(
     "start_ps",
-    "Inicia um comando PowerShell longo em segundo plano.",
+    "Inicia PowerShell longo; informe activityId do caderno quando aplicável.",
     {
       command: z.string(),
-      cwd: z.string().default(process.cwd())
+      cwd: z.string().default(process.cwd()),
+      ...destination
     },
-    async ({ command, cwd }) => {
+    async ({ command, cwd, activityId, subactivityId }) => {
       const session = await startShellProcess(command, {
-        cwd,
+        cwd, activityId, subactivityId,
         config: context.config
       });
 
@@ -61,24 +59,17 @@ export function registerTerminalTools(server, context) {
 
   server.tool(
     "read_process",
-    "Lê stdout/stderr de um processo iniciado por start_ps.",
+    "Lê stdout/stderr de start_ps ou ps com sessionId; offsets 0 recuperam o início.",
     {
       sessionId: z.string(),
-      maxChars: z.number().int().min(1000).max(120000).default(30000)
+      maxChars: z.number().int().min(1000).max(120000).default(30000),
+      stdoutOffset: z.number().int().min(0).optional(),
+      stderrOffset: z.number().int().min(0).optional()
     },
-    async ({ sessionId, maxChars }) => {
-      const session = readProcessSession(sessionId);
+    async ({ sessionId, maxChars, stdoutOffset, stderrOffset }) => {
+      const session = readProcessSession(sessionId, context.config);
 
-      return jsonResult({
-        sessionId: session.sessionId,
-        pid: session.pid,
-        exited: session.exited,
-        exitCode: session.exitCode,
-        cwd: session.cwd,
-        command: session.command,
-        stdout: limit(session.stdout, maxChars),
-        stderr: limit(session.stderr, maxChars)
-      });
+      return jsonResult(await processPage(session, maxChars, stdoutOffset, stderrOffset));
     }
   );
 
@@ -89,18 +80,18 @@ export function registerTerminalTools(server, context) {
       sessionId: z.string()
     },
     async ({ sessionId }) => {
-      const session = await stopProcessSession(sessionId);
+      const session = await stopProcessSession(sessionId, context.config);
 
-      return textResult(`Processo encerrado: ${session.sessionId}`);
+      return textResult(session.exited ? `Processo principal encerrado: ${session.sessionId}. Descendentes identificados encerrados: ${session.descendantsStopped ?? "não contabilizados"}.` : `Encerramento solicitado: ${session.sessionId}. Consulte read_process para confirmar.`);
     }
   );
 
   server.tool(
     "list_processes",
     "Lista processos criados por start_ps nesta sessão MCP.",
-    {},
-    async () => {
-      return jsonResult(listProcessSessions());
+    { detailed: z.boolean().default(true), activityId: z.string().optional(), includePs: z.boolean().default(false) },
+    async ({ detailed, activityId, includePs }) => {
+      return jsonResult(listProcessSessions({ detailed, activityId, includePs, config: context.config }));
     }
   );
 }

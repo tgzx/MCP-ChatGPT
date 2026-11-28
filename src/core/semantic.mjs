@@ -5,6 +5,9 @@ import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { jsonResult } from './result.mjs';
 import { isInside, normalizePath } from './paths.mjs';
+import { terminateLiveTree } from './temporaryProcess.mjs';
+const temporaryPrograms = new Set();
+export async function stopTemporaryPrograms() { return Promise.allSettled([...temporaryPrograms].map(terminateLiveTree)); }
 
 export function failure(reason, message, data) {
   return Object.assign(new Error(message), { reason, data });
@@ -153,12 +156,14 @@ export async function runProgram(command, args, { cwd, timeoutMs = 60000, maxByt
   }
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { cwd, shell: false, windowsHide: true });
-    let stdout = '', stderr = '', size = 0;
-    const timer = setTimeout(() => { child.kill(); reject(failure('command_timeout', 'Tempo limite do comando excedido.')); }, timeoutMs);
-    const collect = (data, err) => { size += data.length; if (size > maxBytes) { child.kill(); clearTimeout(timer); reject(failure('output_too_large', 'Saída do comando excedeu o limite.')); return; } if (err) stderr += data; else stdout += data; };
+    temporaryPrograms.add(child);
+    let stdout = '', stderr = '', size = 0, terminating = false;
+    const terminate = () => { if (!terminating) { terminating = true; void terminateLiveTree(child).catch(()=>{}); } };
+    const timer = setTimeout(() => { terminate(); reject(failure('command_timeout', 'Tempo limite do comando excedido.')); }, timeoutMs);
+    const collect = (data, err) => { size += data.length; if (size > maxBytes) { terminate(); clearTimeout(timer); reject(failure('output_too_large', 'Saída do comando excedeu o limite.')); return; } if (err) stderr += data; else stdout += data; };
     child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
     child.stdout.on('data', d => collect(d, false)); child.stderr.on('data', d => collect(d, true));
-    child.once('error', e => { clearTimeout(timer); reject(failure('executable_unavailable', e.message)); });
-    child.once('close', exitCode => { clearTimeout(timer); resolve({ exitCode, stdout, stderr }); });
+    child.once('error', e => { temporaryPrograms.delete(child); clearTimeout(timer); reject(failure('executable_unavailable', e.message)); });
+    child.once('close', exitCode => { temporaryPrograms.delete(child); clearTimeout(timer); resolve({ exitCode, stdout, stderr }); });
   });
 }

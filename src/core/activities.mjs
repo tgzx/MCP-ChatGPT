@@ -39,7 +39,9 @@ export async function resolveVault(config) {
   documentsPath = await resolvePath(documentsPath);
   const vaultRoot = await resolvePath(config.semantic?.vaultRoot || path.join(documentsPath, 'AI_Memory_Vault'));
   const planningRoot = await resolvePath(config.semantic?.planningRoot || path.join(documentsPath, 'AI_Planejamento_de_Trabalho'));
-  const preinstructionPath = path.join(vaultRoot, '90_SYSTEM', 'CHATGPT_PREINSTRUCTION.md');
+  const canonical = path.join(vaultRoot, '90_SYSTEM', 'AI_PREINSTRUCTION.md');
+  const legacy = path.join(vaultRoot, '90_SYSTEM', 'CHATGPT_PREINSTRUCTION.md');
+  const preinstructionPath = await exists(canonical) ? canonical : await exists(legacy) ? legacy : canonical;
   return { documentsPath, vaultRoot, planningRoot, preinstructionPath, vaultExists: await exists(vaultRoot), planningExists: await exists(planningRoot), preinstructionExists: await exists(preinstructionPath) };
 }
 export async function activity(config, { activityId, subactivityId }) {
