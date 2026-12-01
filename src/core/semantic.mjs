@@ -6,6 +6,7 @@ import { createReadStream } from 'node:fs';
 import { jsonResult } from './result.mjs';
 import { isInside, normalizePath } from './paths.mjs';
 import { terminateLiveTree } from './temporaryProcess.mjs';
+import { withFileLock } from './fileCoordinator.mjs';
 const temporaryPrograms = new Set();
 export async function stopTemporaryPrograms() { return Promise.allSettled([...temporaryPrograms].map(terminateLiveTree)); }
 
@@ -28,10 +29,10 @@ export async function exists(p) { try { await fs.access(p); return true; } catch
 export async function readBytes(p, maxBytes = 5 * 1024 * 1024) {
   const handle = await fs.open(p, 'r');
   try {
-    const stat = await handle.stat();
+    const stat = await handle.stat({ bigint: true });
     if (!stat.isFile()) throw failure('not_a_file', 'Esperado um arquivo.');
-    if (stat.size > maxBytes) throw failure('file_too_large', `Arquivo excede ${maxBytes} bytes; use uma leitura por blocos.`);
-    const buffer = Buffer.alloc(Math.min(stat.size + 1, maxBytes + 1));
+    if (stat.size > BigInt(maxBytes)) throw failure('file_too_large', `Arquivo excede ${maxBytes} bytes; use uma leitura por blocos.`);
+    const buffer = Buffer.alloc(Number(stat.size) + 1);
     let offset = 0;
     while (offset < buffer.length) {
       const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset);
@@ -39,6 +40,10 @@ export async function readBytes(p, maxBytes = 5 * 1024 * 1024) {
       offset += bytesRead;
     }
     if (offset > maxBytes) throw failure('file_too_large', 'Arquivo cresceu além do limite.');
+    const after = await handle.stat({ bigint: true });
+    if (BigInt(offset) !== stat.size || after.size !== stat.size || after.mtimeNs !== stat.mtimeNs || after.ctimeNs !== stat.ctimeNs) {
+      throw failure('file_changed', 'Arquivo mudou durante a leitura; releia antes de continuar.');
+    }
     return buffer.subarray(0, offset);
   } finally { await handle.close(); }
 }
@@ -47,7 +52,7 @@ export function decode(buffer) {
   if (buffer.subarray(0, 3).equals(Buffer.from([239, 187, 191]))) { bom = buffer.subarray(0, 3); body = buffer.subarray(3); }
   else if (buffer.subarray(0, 2).equals(Buffer.from([255, 254]))) { encoding = 'utf-16le'; bom = buffer.subarray(0, 2); body = buffer.subarray(2); }
   else if (buffer.subarray(0, 2).equals(Buffer.from([254, 255]))) { encoding = 'utf-16be'; bom = buffer.subarray(0, 2); body = buffer.subarray(2); }
-  try { const text = new TextDecoder(encoding, { fatal: true }).decode(body); if (text.includes('\0')) throw new Error('binary'); return { text, encoding, bom }; }
+  try { const text = new TextDecoder(encoding, { fatal: true, ignoreBOM: true }).decode(body); if (text.includes('\0')) throw new Error('binary'); return { text, encoding, bom }; }
   catch { throw failure('unsupported_encoding', 'Arquivo binário ou encoding não reconhecido. Nenhuma conversão automática realizada.'); }
 }
 export function encode(text, info) {
@@ -55,8 +60,9 @@ export function encode(text, info) {
   if (info.encoding === 'utf-16be') body = body.swap16();
   return Buffer.concat([info.bom, body]);
 }
-export async function readText(p) { return decode(await readBytes(p)).text; }
-export async function readLineRange(p, { startLine = 1, lineCount = 200, maxChars = 120000 }) {
+export async function readText(p) { return withFileLock(p, async () => decode(await readBytes(p)).text); }
+export async function readLineRange(p, options) { return withFileLock(p, () => readLineRangeUnlocked(p, options)); }
+async function readLineRangeUnlocked(p, { startLine = 1, lineCount = 200, maxChars = 120000 }) {
   const handle = await fs.open(p, 'r'); const header = Buffer.alloc(3);
   try { await handle.read(header, 0, 3, 0); } finally { await handle.close(); }
   const utf16le = header[0] === 255 && header[1] === 254, utf16be = header[0] === 254 && header[1] === 255;

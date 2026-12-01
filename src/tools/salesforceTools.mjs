@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { semanticTool, resolvePath, readText, runProgram, failure } from '../core/semantic.mjs';
 import { textDiff } from './fileSemanticTools.mjs';
 
-const org = z.string().min(1).max(200).regex(/^[A-Za-z0-9_@.+-]+$/).refine(v => !v.startsWith('-'), 'Alias não pode começar com hífen');
+const org = z.string().min(1).max(200).regex(/^[A-Za-z0-9_@.+-]+$/).refine(v => !v.startsWith('-'), 'Alias não pode começar com hífen').describe('Alias/username da org confirmada; não inferir ambiente pelo nome.');
 const identifier = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/);
 const literal = v => `'${v.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`;
 
@@ -26,9 +26,13 @@ export function registerSalesforceTools(server, context) {
   const project = { cwd: z.string().min(1).default(process.cwd()) };
   tool('org_list', 'Lista orgs e aliases configurados.', {}, () => sf(['org', 'list', '--skip-connection-status']));
   tool('current_org', 'Exibe os dados da org selecionada.', { targetOrg: org }, input => sf(['org', 'display', '--target-org', input.targetOrg]));
-  for (const [name, tooling] of [['query', false], ['query_tooling', true]]) tool(name, 'Executa SOQL com targetOrg explícito e argumentos separados.', { targetOrg: org, query: z.string().min(1).max(100000) }, input => sf(['data', 'query', '--target-org', input.targetOrg, '--query', input.query, ...(tooling ? ['--use-tooling-api'] : [])]));
+  const querySchema = { targetOrg: org, query: z.string().min(1).max(100000) };
+  const query = (input,tooling) => sf(['data','query','--target-org',input.targetOrg,'--query',input.query,...(tooling?['--use-tooling-api']:[])]);
+  tool('query','Consulta SOQL na org explícita; api=data (padrão) para dados, tooling para objetos da Tooling API. Priorize projeção/filtros adequados, confirme org/namespace.', {...querySchema,api:z.enum(['data','tooling']).default('data').describe('data: SOQL de dados; tooling: objetos Tooling API.')}, input=>query(input,input.api==='tooling'));
+  tool('query_tooling','Alias legado de sf_query api=tooling; consulta Tooling API na org explícita.',querySchema,input=>query(input,true));
   const metadata = { ...project, targetOrg: org, components: z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9]*:[^\r\n]+$/)).min(1).max(100), testLevel: z.enum(['NoTestRun', 'RunLocalTests', 'RunAllTestsInOrg', 'RunSpecifiedTests']).default('RunLocalTests'), tests: z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9_.]*$/)).default([]) };
-  for (const mode of ['deploy_metadata', 'validate_deploy', 'retrieve_metadata']) tool(mode, 'Executa deploy, validação ou retrieve dos componentes indicados.', metadata, async input => {
+  const metadataDescriptions = {deploy_metadata:'Implanta metadata na org explícita (muta o ambiente); confirme DEV e autorização. Para apenas validar, sf_validate_deploy.',validate_deploy:'Valida deploy via dry-run sem implantar metadata; confirme DEV, autorização e resultado final do job.',retrieve_metadata:'Recupera metadata da org explícita para o projeto local; pode alterar arquivos locais. Confirme cwd e org.'};
+  for (const mode of ['deploy_metadata', 'validate_deploy', 'retrieve_metadata']) tool(mode, metadataDescriptions[mode], metadata, async input => {
     const cwd = await resolvePath(input.cwd);
     if (input.testLevel === 'RunSpecifiedTests' && !input.tests.length) throw failure('missing_tests', 'Informe tests para RunSpecifiedTests.');
     const retrieve = mode === 'retrieve_metadata';
@@ -37,7 +41,7 @@ export function registerSalesforceTools(server, context) {
     if (mode === 'validate_deploy') args.push('--dry-run');
     return { operation: mode, targetOrg: input.targetOrg, cwd, result: await sf(args, cwd), note: 'A CLI pode retornar job pendente. Verifique o status retornado antes de considerar concluído.' };
   });
-  tool('run_apex_anonymous', 'Executa o arquivo Apex indicado na org selecionada.', { ...project, targetOrg: org, file: z.string().min(1) }, async input => {
+  tool('run_apex_anonymous', 'Executa Apex anônimo do arquivo na org explícita; pode alterar dados e chamar integrações. Confirme DEV e autorização.', { ...project, targetOrg: org, file: z.string().min(1) }, async input => {
     const cwd = await resolvePath(input.cwd); const file = await resolvePath(input.file);
     const args = ['apex', 'run', '--target-org', input.targetOrg, '--file', file];
     return { file, targetOrg: input.targetOrg, result: await sf(args, cwd) };

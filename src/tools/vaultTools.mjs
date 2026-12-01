@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { semanticTool, resolvePath, readText, readLineRange, exists } from '../core/semantic.mjs';
+import path from 'node:path';
+import { semanticTool, resolvePath, readText, readLineRange, exists, failure } from '../core/semantic.mjs';
 import { resolveVault, activity, activityFile, activityFiles, selectedActivityFile, appendActivity, findActivities, createActivity } from '../core/activities.mjs';
 import { diagnoseVault, planVaultBootstrap, ensureVaultStructure, applyVaultBootstrap } from '../core/vaultBootstrap.mjs';
 
@@ -26,15 +27,20 @@ export function registerVaultTools(server, { config }) {
   tool('bootstrap_plan', 'Monta plano dry-run para criar/reparar a estrutura mínima do vault; somente leitura.', {}, () => planVaultBootstrap(config));
   tool('ensure_structure', 'Garante/repara a estrutura mínima do vault de forma idempotente, criando apenas itens ausentes.', {}, () => ensureVaultStructure(config));
   tool('bootstrap_apply', 'Aplica o bootstrap do vault após aprovação explícita, sem sobrescrever arquivos existentes.', { approval: z.string().min(1) }, input => applyVaultBootstrap(config, input));
-  tool('read_preinstruction', 'Lê somente a pré-instrução, completa ou por linhas.', range, async input => {
-    const { preinstructionPath } = await resolveVault(config);
+  tool('read_preinstruction', 'Lê pré-instrução completa ou por linhas. No bootstrap, includeIndex=true traz também só o índice raiz com limite próprio; selecione outras notas depois de interpretar o índice.', {...range,includeIndex:z.boolean().default(false).describe('Inclui apenas 00_INDEX.md junto à pré-instrução.'),indexMaxChars:z.number().int().min(100).max(500000).default(120000).describe('Limite independente para o índice raiz.')}, async input => {
+    const { preinstructionPath,vaultRoot } = await resolveVault(config);
     await resolvePath(preinstructionPath);
-    return { path: preinstructionPath, ...await readSelected(preinstructionPath, input) };
+    const result={path:preinstructionPath,...await readSelected(preinstructionPath,input)};
+    if(input.includeIndex){
+      const indexPath=path.join(vaultRoot,'00_INDEX.md');
+      result.index=await exists(indexPath)?{path:indexPath,...await readSelected(indexPath,{mode:'full',maxChars:input.indexMaxChars})}:{path:indexPath,missing:true};
+    }
+    return result;
   });
   tool('find_activity', 'Busca atividades por metadados e opcionalmente conteúdo; não escreve.', { query: z.string().default(''), top: z.number().int().min(1).max(100).default(20), status: z.array(z.string()).default([]), tags: z.array(z.string()).default([]), card: z.string().optional(), includeContent: z.boolean().default(false) }, input => findActivities(config, input));
   const create = { title: z.string().min(1).max(200), objective: z.string().min(1).max(10000), slug: z.string().optional(), mode: z.string().default('planning'), tags: z.array(z.string()).default([]), card: z.string().optional(), template: z.enum(['standard', 'full']).default('standard') };
-  tool('create_activity', 'Cria um caderno UTF-8 com ID próprio.', create, input => createActivity(config, input));
-  tool('create_subactivity', 'Cria rodada dentro do parent e registra vínculo no metadado.', { ...create, parentActivityId: z.string().min(1) }, input => createActivity(config, input, input.parentActivityId));
+  tool('create_activity', 'Cria um caderno UTF-8 com ID proprio; parentActivityId opcional cria subatividade vinculada.', {...create,parentActivityId:z.string().min(1).optional()}, input => createActivity(config, input,input.parentActivityId));
+  tool('create_subactivity', 'Alias legado de vault_create_activity com parentActivityId; cria subatividade vinculada.', { ...create, parentActivityId: z.string().min(1) }, input => createActivity(config, input, input.parentActivityId));
   tool('resume_activity', 'Retorna contexto de atividade existente sem alterar arquivos.', { ...destination, include: z.array(z.enum(['summary', 'plan', 'lastProgress', 'openDecisions'])).default(['summary', 'plan', 'lastProgress', 'openDecisions']) }, async input => {
     const a = await activity(config, input); const context = {};
     for (const key of input.include) {
@@ -48,7 +54,24 @@ export function registerVaultTools(server, { config }) {
     const { path } = await activityFile(config, input, input.file);
     return { path, ...await readSelected(path, input) };
   });
-  for (const kind of ['progress', 'discovery', 'decision']) tool(`append_${kind}`, 'Acrescenta registro com timestamp na atividade indicada.', { ...destination, text: z.string().min(1).max(100000) }, input => appendActivity(config, input, kind === 'progress' ? activityFiles.lastProgress : activityFiles.openDecisions, `**${kind}**\n\n${input.text}`));
+  const recordType=z.enum(['progress','discovery','decision']);
+  const recordText=z.string().min(1).max(100000);
+  const appendRecord=(input,kind,text)=>appendActivity(config,input,kind==='progress'?activityFiles.lastProgress:activityFiles.openDecisions,`**${kind}**\n\n${text}`);
+  for(const kind of ['progress','discovery','decision'])tool(`append_${kind}`,`Alias legado de vault_append_record type=${kind}; acrescenta registro com timestamp.`,{...destination,text:recordText},input=>appendRecord(input,kind,input.text));
+  tool('append_record','Registra progress/discovery/decision em caderno com ID real. Prefira records ordenados para checkpoint com vários registros ou type/text para um. Falha parcial: confira efeitos antes de repetir. Caderno legado sem ID: use arquivos explícitos.',{...destination,type:recordType.optional(),text:recordText.optional(),records:z.array(z.object({type:recordType,text:recordText})).min(1).max(100).optional().describe('Registros ordenados; exclui type/text no nível externo.')},async input=>{
+    if(!input.records){
+      if(input.type===undefined||input.text===undefined)throw failure('invalid_record','Informe type e text ou records.');
+      return appendRecord(input,input.type,input.text);
+    }
+    if(input.type!==undefined||input.text!==undefined)throw failure('invalid_record','Use records OU type/text.');
+    const results=[];
+    for(let i=0;i<input.records.length;i++){
+      const record=input.records[i];
+      try{results.push({index:i,type:record.type,status:'success',...await appendRecord(input,record.type,record.text)});}
+      catch(e){throw failure(e.reason||e.code||'append_failed',e.message,{results,failedIndex:i,failedStatus:'unknown',notExecuted:input.records.length-i-1});}
+    }
+    return {results,complete:true};
+  });
   tool('link_reference', 'Registra referência e motivo sem copiar o caderno consultado.', { ...destination, referencedActivityId: z.string().min(1), reason: z.string().min(1).max(10000) }, async input => {
     const referenced = await activity(config, { activityId: input.referencedActivityId });
     return appendActivity(config, input, activityFiles.references, `Referência: ${referenced.activityId}\nCaminho: ${referenced.path}\nMotivo: ${input.reason}`);

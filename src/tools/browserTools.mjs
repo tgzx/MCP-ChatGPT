@@ -15,7 +15,7 @@ function timestamp() {
 export function registerBrowserTools(server, context) {
   server.tool(
     "screenshot_url",
-    "Abre uma URL em Edge headless, com fallback Chromium, e retorna screenshot.",
+    "Captura URL em browser headless isolado (Edge/Chromium). Para página autenticada ou já aberta, prefira browser_screenshot da sessão existente.",
     {
       url: z.string(),
       waitMs: z.number().int().min(0).max(30000).default(context.config.browser?.waitMs ?? 1500),

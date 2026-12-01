@@ -390,7 +390,7 @@ async function collectSnapshot(page, options) {
 export function registerBrowserSessionTools(server, context) {
   server.tool(
     "browser_start",
-    "Cria uma sessao de browser. mode=ephemeral preserva o comportamento antigo; persistent usa perfil dedicado; compatibility abre Edge/Chrome dedicado via CDP local.",
+    "Cria sessão isolada de browser. ephemeral: temporária; persistent: perfil dedicado reutilizável; compatibility: Edge/Chrome dedicado via CDP local, útil para login manual. Nunca use perfil pessoal por padrão.",
     {
       mode: z.enum(["ephemeral", "persistent", "compatibility"]).default("ephemeral"),
       headless: z.boolean().optional(),
@@ -458,14 +458,14 @@ export function registerBrowserSessionTools(server, context) {
 
   server.tool(
     "browser_list_sessions",
-    "Lista sessoes persistentes de browser abertas pelo MCP.",
+    "Lista sessões de browser abertas pelo MCP; reutilize sessão adequada antes de criar outra.",
     {},
     async () => jsonResult(listBrowserSessions())
   );
 
   server.tool(
     "browser_open_url",
-    "Abre uma URL em uma sessao persistente de browser.",
+    "Navega na sessão dedicada identificada por sessionId; respeita domínios permitidos.",
     {
       sessionId: z.string(),
       url: z.string(),
@@ -578,7 +578,7 @@ export function registerBrowserSessionTools(server, context) {
 
   server.tool(
     "browser_close",
-    "Fecha uma sessao persistente de browser.",
+    "Fecha somente a sessão indicada, não todos os browsers.",
     { sessionId: z.string() },
     async ({ sessionId }) => jsonResult(await closeBrowserSession(sessionId))
   );

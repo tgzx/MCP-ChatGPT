@@ -2,7 +2,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { resolvePath, readText, exists, failure, runProgram, atomicWrite, locked } from './semantic.mjs';
+import { resolvePath, readText, exists, failure, runProgram, atomicWrite, locked, readBytes, decode } from './semantic.mjs';
+import {withFileLock,canonicalPath} from './fileCoordinator.mjs';
+import {withRuntimeMutex} from './runtimeMutex.mjs';
 
 export const activityFiles = {
   summary: '00_CONTROLE_ATIVIDADE.md', plan: '01_PLANO.md', lastProgress: '02_ANDAMENTO.md',
@@ -61,17 +63,29 @@ export async function activityFile(config, ids, file) {
   const p = await resolvePath(path.resolve(a.path, file));
   return { a, path: p };
 }
+async function withPlanningLock(root,fn) {
+  // Resolve aliases even for a not-yet-created planning directory. Use a
+  // distinct mutex namespace so notebook coordination never nests its own
+  // ordinary file lock. Other writers cooperate on each actual file below.
+  const canonical=await canonicalPath(root);
+  const key='activity-root:'+(process.platform==='win32'?canonical.toLowerCase():canonical);
+  return locked(key,()=>withRuntimeMutex(key,fn));
+}
+async function updateActivityMetadata(metadataPath,update){
+  return withFileLock(metadataPath,async()=>{
+    if(!await exists(metadataPath))return;
+    const metadata=JSON.parse(decode(await readBytes(metadataPath)).text);
+    update(metadata);
+    await atomicWrite(metadataPath,JSON.stringify(metadata,null,2)+'\n');
+  });
+}
 export async function appendActivity(config, ids, file, text) {
   const { planningRoot } = await resolveVault(config);
-  return locked(planningRoot, async () => {
+  return withPlanningLock(planningRoot, async () => {
     const result = await selectedActivityFile(config, ids, file);
-    await fs.appendFile(result.path, `\n## ${new Date().toISOString()}\n\n${text}\n`, 'utf8');
+    await withFileLock(result.path,()=>fs.appendFile(result.path, `\n## ${new Date().toISOString()}\n\n${text}\n`, 'utf8'));
     const metadataPath = await resolvePath(path.join(result.a.path, 'activity.json'));
-    if (await exists(metadataPath)) {
-      const metadata = JSON.parse(await readText(metadataPath));
-      metadata.updatedAt = new Date().toISOString();
-      await atomicWrite(metadataPath, JSON.stringify(metadata, null, 2) + '\n');
-    }
+    await updateActivityMetadata(metadataPath,metadata=>{metadata.updatedAt=new Date().toISOString();});
     return { activityId: result.a.activityId, path: result.path };
   });
 }
@@ -108,7 +122,7 @@ export async function findActivities(config, { query = '', top = 20, status = []
 }
 export async function createActivity(config, input, parentActivityId) {
   const roots = await resolveVault(config);
-  return locked(roots.planningRoot, async () => {
+  return withPlanningLock(roots.planningRoot, async () => {
     const parent = parentActivityId ? await activity(config, { activityId: parentActivityId }) : null;
     const slug = input.slug || input.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'atividade';
     if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}$/.test(slug)) throw failure('invalid_slug', 'Slug inválido.');
@@ -127,10 +141,14 @@ export async function createActivity(config, input, parentActivityId) {
     for (const [key, name] of Object.entries(filesToCreate)) await fs.writeFile(path.join(dir, name), `# ${metadata.title} — ${key}\n\n${key === 'summary' ? metadata.objective : ''}\n`, { encoding: 'utf8', flag: 'wx' });
     await fs.writeFile(path.join(dir, 'activity.json'), JSON.stringify(metadata, null, 2) + '\n', { flag: 'wx' });
     if (parent) {
-      const { path: ignored, ...parentMetadata } = parent;
-      parentMetadata.subactivities = [...(parentMetadata.subactivities || []), id];
-      parentMetadata.updatedAt = timestamp;
-      await atomicWrite(path.join(parent.path, 'activity.json'), JSON.stringify(parentMetadata, null, 2) + '\n');
+      const metadataPath=path.join(parent.path,'activity.json');
+      await withFileLock(metadataPath,async()=>{
+        const {path:ignored,...legacy}=parent;
+        const parentMetadata=await exists(metadataPath)?JSON.parse(decode(await readBytes(metadataPath)).text):legacy;
+        parentMetadata.subactivities=[...(parentMetadata.subactivities||[]),id];
+        parentMetadata.updatedAt=timestamp;
+        await atomicWrite(metadataPath,JSON.stringify(parentMetadata,null,2)+'\n');
+      });
     }
     return { ...metadata, path: dir, files: ['activity.json', ...Object.values(filesToCreate)] };
   });

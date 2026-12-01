@@ -1,4 +1,6 @@
-# Ferramentas MCP 1.3
+# Ferramentas MCP 1.3 — referência histórica
+
+> Para o catálogo definitivo da 1.6, os contratos consolidados e a migração dos 12 aliases, consulte [o guia da 1.6](mcp-1.6.md).
 
 O servidor publica 80 ferramentas: 33 de terminal/arquivos/browser e 47 semânticas. Os nomes e schemas completos estão disponíveis em tools/list e em `npm run doctor`.
 

@@ -119,14 +119,14 @@ test('activity creation assigns distinct IDs for repeated titles and supports me
 });
 test('subactivity links parent and can be found; writes stay at explicit destination', async t => {
   const c = await fixture(t); const a = await create(c);
-  const sub = await c.call('vault_create_subactivity', { parentActivityId: a.activityId, title: 'Rodada UAT', objective: 'Verificar' });
+  const sub = await c.call('vault_create_activity', { parentActivityId: a.activityId, title: 'Rodada UAT', objective: 'Verificar' });
   const metadata = JSON.parse(await fs.readFile(path.join(a.path, 'activity.json'), 'utf8')); assert.ok(metadata.subactivities.includes(sub.activityId));
   assert.equal((await c.call('vault_find_activity', { query: 'UAT' })).matches[0].activityId, sub.activityId);
-  for (const kind of ['progress', 'discovery', 'decision']) await c.call(`vault_append_${kind}`, { subactivityId: sub.activityId, text: `Registro ${kind} ação` });
+  for (const kind of ['progress', 'discovery', 'decision']) await c.call('vault_append_record', { type: kind, subactivityId: sub.activityId, text: `Registro ${kind} ação` });
   const child = await c.call('vault_read_activity_file', { subactivityId: sub.activityId, file: '02_ANDAMENTO.md' }); assert.match(child.content, /Registro progress ação/);
   const parent = await c.call('vault_read_activity_file', { activityId: a.activityId, file: '02_ANDAMENTO.md' }); assert.ok(!parent.content.includes('Registro'));
-  assert.equal((await c.raw('vault_append_progress', { text: 'sem destino' })).reason, 'missing_activity_id');
-  assert.ok((await c.call('vault_append_progress', { activityId: 'unused-parent', subactivityId: sub.activityId, text: 'subactivity selected' })).path.startsWith(sub.path));
+  assert.equal((await c.raw('vault_append_record', { type: 'progress', text: 'sem destino' })).reason, 'missing_activity_id');
+  assert.ok((await c.call('vault_append_record', { type: 'progress', activityId: 'unused-parent', subactivityId: sub.activityId, text: 'subactivity selected' })).path.startsWith(sub.path));
 });
 test('resume is read-only; link reference preserves provenance; full and range reads', async t => {
   const c = await fixture(t); const a = await create(c); const other = await create(c, 'Referência independente');
@@ -146,7 +146,7 @@ test('legacy activities can be found by Markdown content and resumed without mig
   assert.deepEqual(await fs.readdir(root), ['01_PLANO.md']);
   await fs.writeFile(path.join(root, '08_ANDAMENTO.md'), 'Andamento antigo');
   const legacy = await c.call('vault_resume_activity', { activityId: 'old-activity' }); assert.equal(legacy.context.lastProgress.sourceFile, '08_ANDAMENTO.md');
-  await c.call('vault_append_progress', { activityId: 'old-activity', text: 'Rodada nova' });
+  await c.call('vault_append_record', { type: 'progress', activityId: 'old-activity', text: 'Rodada nova' });
   assert.match(await fs.readFile(path.join(root, '08_ANDAMENTO.md'), 'utf8'), /Andamento antigo[\s\S]*Rodada nova/);
   await assert.rejects(fs.stat(path.join(root, '02_ANDAMENTO.md')), { code: 'ENOENT' });
 });
@@ -155,8 +155,8 @@ test('patch preserves UTF-16 BOM and CRLF, reports missing text and replaces fir
   const result = await c.call('file_apply_patch', { path: p, oldText: 'ação', newText: 'edição', backup: true }); assert.deepEqual(await fs.readFile(result.backupPath), original);
   const after = await fs.readFile(p); assert.equal(after.subarray(2).toString('utf16le'), 'edição\r\nkeep\r\n');
   assert.equal((await c.raw('file_apply_patch', { path: p, oldText: 'absent', newText: 'oops' })).reason, 'old_text_not_found'); assert.deepEqual(await fs.readFile(p), after);
-  await fs.writeFile(p, 'a a'); await c.call('file_replace_exact', { path: p, oldText: 'a', newText: 'b' }); assert.equal(await fs.readFile(p, 'utf8'), 'b a');
-  await c.call('file_replace_exact', { path: p, oldText: 'b a', newText: 'b' }); assert.equal(await fs.readFile(p, 'utf8'), 'b');
+  await fs.writeFile(p, 'a a'); await c.call('file_apply_patch', { path: p, oldText: 'a', newText: 'b' }); assert.equal(await fs.readFile(p, 'utf8'), 'b a');
+  await c.call('file_apply_patch', { path: p, oldText: 'b a', newText: 'b' }); assert.equal(await fs.readFile(p, 'utf8'), 'b');
 });
 test('search honors generated folders, depth/content/limits; compare is read-only', async t => {
   const c = await fixture(t); await fs.mkdir(c.p('node_modules')); await fs.writeFile(c.p('node_modules/needle.txt'), 'needle'); await fs.writeFile(c.p('a.txt'), 'needle'); await fs.writeFile(c.p('b.txt'), 'different');
@@ -185,8 +185,8 @@ test('Git tools detect actual root, stage/unstaged/untracked and validate expect
   await fs.writeFile(path.join(root, 'package.json'), '{"name":"changed"}'); await fs.writeFile(path.join(root, 'staged.txt'), 'staged'); await runProgram('git', ['add', 'staged.txt'], { cwd: root }); await fs.writeFile(path.join(root, 'untracked.txt'), 'new');
   assert.equal((await c.call('project_detect', { path: path.join(root, 'sub') })).root, root);
   const status = await c.call('project_git_status', { path: root }); assert.ok(status.changes.some(e => e.path === 'package.json' && e.unstaged)); assert.ok(status.changes.some(e => e.path === 'staged.txt' && e.staged)); assert.ok(status.changes.some(e => e.path === 'untracked.txt' && e.untracked));
-  assert.equal((await c.call('project_current_branch', { path: root })).branch, 'fixture');
-  assert.deepEqual((await c.call('project_safe_worktree_summary', { path: root })).counts, { staged: 1, unstaged: 1, untracked: 1 });
+  assert.equal((await c.call('project_git_status', { path: root, mode: 'branch' })).branch, 'fixture');
+  assert.deepEqual((await c.call('project_git_status', { path: root, mode: 'summary' })).counts, { staged: 1, unstaged: 1, untracked: 1 });
   assert.equal((await c.call('project_require_known_repo', { path: root, expectedRoot: root, expectedBranch: 'fixture', requireSalesforce: true })).root.replaceAll('/', '\\'), root.replaceAll('/', '\\'));
   assert.equal((await c.call('project_require_known_repo', { path: root, expectedRoot: c.dir })).rootMatches, false);
   assert.equal((await c.call('project_require_known_repo', { path: root, expectedRoot: root, expectedBranch: 'wrong' })).branchMatches, false);
@@ -195,7 +195,7 @@ test('Git tools detect actual root, stage/unstaged/untracked and validate expect
 test('Salesforce read adapters isolate argv and preserve responses and CLI errors', { skip: process.env.MCP_TEST_TRANSPORT === 'stdio' }, async t => {
   const c = await fixture(t);
   for (const name of ['sf_org_list', 'sf_current_org', 'sf_query', 'sf_query_tooling']) {
-    const r = await c.call(name, { targetOrg: 'fixture-org', query: "SELECT Name FROM Account WHERE Name = 'x; $(echo nope)'" }); assert.equal(r.result.accessToken, 'secret-value');
+    const r = await c.call(name === 'sf_query_tooling' ? 'sf_query' : name, { ...(name === 'sf_query_tooling' ? {api:'tooling'} : {}), targetOrg: 'fixture-org', query: "SELECT Name FROM Account WHERE Name = 'x; $(echo nope)'" }); assert.equal(r.result.accessToken, 'secret-value');
   }
   assert.ok(c.calls.at(-1).args.includes('--use-tooling-api')); assert.ok(c.calls.at(-1).args.includes("SELECT Name FROM Account WHERE Name = 'x; $(echo nope)'"));
   assert.equal((await c.raw('sf_query', { query: 'SELECT Id FROM Account' })).isError, true);
@@ -248,10 +248,12 @@ test('OmniStudio compares exports, queries explicit schema and builds bounded ex
 });
 test('evidence tools preserve supplied content, summarize counts and read logs', async t => {
   const c = await fixture(t); const a = await create(c); const ids = { activityId: a.activityId }; const p = c.p('run.log'); await fs.writeFile(p, 'one\nwarning: password=secret\nthree');
-  await c.call('evidence_create_note', { ...ids, title: 'Execução', text: 'Bearer secret-token' });
-  await c.call('evidence_attach_file_reference', { ...ids, path: p, reason: 'Log da execução' });
-  await c.call('evidence_capture_command_result', { ...ids, title: 'Teste', commandSummary: 'sf apex run', exitCode: 1, stdoutExcerpt: 'accessToken=secret-value', stderrExcerpt: 'compile error' });
-  const summary = await c.call('evidence_summarize_test_run', { ...ids, title: 'Rodada', tests: [{ name: 'A', status: 'passed' }, { name: 'B', status: 'failed' }, { name: 'C', status: 'skipped' }] }); assert.deepEqual(summary.summary, { passed: 1, failed: 1, skipped: 1 });
+  await c.call('vault_append_record', { ...ids, type: 'progress', text: 'checkpoint canonical' });
+  await c.call('evidence_record', { record: { ...ids, type: 'note', title: 'Canonical', text: 'note canonical' } });
+  await c.call('evidence_record', { record: { ...ids, type: 'note', title: 'Execução', text: 'Bearer secret-token' } });
+  await c.call('evidence_record', { record: { ...ids, type: 'file', path: p, reason: 'Log da execução' } });
+  await c.call('evidence_record', { record: { ...ids, type: 'command', title: 'Teste', commandSummary: 'sf apex run', exitCode: 1, stdoutExcerpt: 'accessToken=secret-value', stderrExcerpt: 'compile error' } });
+  const summary = await c.call('evidence_record', { record: { ...ids, type: 'tests', title: 'Rodada', tests: [{ name: 'A', status: 'passed' }, { name: 'B', status: 'failed' }, { name: 'C', status: 'skipped' }] } }); assert.deepEqual(summary.summary, { passed: 1, failed: 1, skipped: 1 });
   const content = await fs.readFile(path.join(a.path, '05_EVIDENCIAS.md'), 'utf8'); assert.ok(content.includes('secret-token')); assert.ok(content.includes('secret-value')); assert.match(content, /compile error/);
   const tail = await c.call('log_tail_file', { path: p, lines: 2 }); assert.match(tail.content, /password=secret/); assert.equal(tail.truncated, true);
   const search = await c.call('log_search', { path: p, query: 'warning' }); assert.equal(search.matches[0].line, 2); assert.ok(search.matches[0].excerpt.includes('secret'));
@@ -290,7 +292,7 @@ test('Windows CLI wrapper is bypassed; hostile quoting remains literal argv', { 
 });
 test('concurrent progress appends preserve all records and update metadata', async t => {
   const c = await fixture(t); const a = await create(c);
-  await Promise.all(Array.from({ length: 8 }, (_, i) => c.call('vault_append_progress', { activityId: a.activityId, text: `parallel-record-${i}` })));
+  await Promise.all(Array.from({ length: 8 }, (_, i) => c.call('vault_append_record', { type: 'progress', activityId: a.activityId, text: `parallel-record-${i}` })));
   const text = await fs.readFile(path.join(a.path, '02_ANDAMENTO.md'), 'utf8');
   for (let i = 0; i < 8; i++) assert.equal(text.split(`parallel-record-${i}`).length - 1, 1);
   const meta = JSON.parse(await fs.readFile(path.join(a.path, 'activity.json'), 'utf8')); assert.ok(meta.updatedAt >= meta.createdAt);
@@ -328,22 +330,22 @@ test('tool schemas expose operational arguments', async t => {
 });
 test('all semantic tool names have an exercised contract', { skip: process.env.MCP_TEST_TRANSPORT === 'stdio' }, () => {
   const semantic = toolNames.filter(n => /^(vault_|file_|encoding_|project_|sf_|evidence_|log_)/.test(n));
-  assert.equal(semantic.length, 47);
+  assert.equal(semantic.length, 37);
   assert.deepEqual(semantic.filter(n => !tested.has(n)), []);
 });
 
-test('local stdio coverage includes all 36 non-Salesforce semantic tools', { skip: process.env.MCP_TEST_TRANSPORT !== 'stdio' }, () => {
+test('local stdio coverage includes all 27 non-Salesforce semantic tools', { skip: process.env.MCP_TEST_TRANSPORT !== 'stdio' }, () => {
   const local = toolNames.filter(n => /^(vault_|file_|encoding_|project_|evidence_|log_)/.test(n));
-  assert.equal(local.length, 36);
+  assert.equal(local.length, 27);
   assert.deepEqual(local.filter(n => !tested.has(n)), []);
 });
-test('stdio server exposes all 80 tools and executes semantic calls with isolated config', async t => {
+test('stdio server exposes all 71 tools and executes semantic calls with isolated config', async t => {
   const dir = await fs.mkdtemp(path.join(runRoot, 'stdio-')); const configPath = path.join(dir, 'settings.json');
   await fs.writeFile(configPath, JSON.stringify({ allowedRoots: [dir], semantic: { documentsPath: dir } }));
   const transport = new StdioClientTransport({ command: process.execPath, args: [path.resolve('src/app.mjs')], cwd: process.cwd(), env: { ...process.env, MCP_SETTINGS_PATH: configPath }, stderr: 'pipe' });
   const client = new Client({ name: 'stdio-semantic-test', version: '1.0.0' });
   t.after(() => client.close()); await client.connect(transport);
-  assert.equal((await client.listTools()).tools.length, 80);
+  assert.equal((await client.listTools()).tools.length,71);
   const r = await client.callTool({ name: 'vault_resolve', arguments: {} }); assert.equal(JSON.parse(r.content[0].text).data.documentsPath, dir);
   const created = await client.callTool({ name: 'vault_create_activity', arguments: { title: 'stdio fixture', objective: 'Real stdio contract' } }); assert.equal(JSON.parse(created.content[0].text).ok, true);
 });

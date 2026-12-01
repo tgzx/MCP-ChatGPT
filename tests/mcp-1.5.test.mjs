@@ -75,7 +75,7 @@ test("ps: 80k unchanged; 2.2M and stderr recover exactly; per-caderno and unassi
   assert.equal(list[0].sessionId,large.sessionId);assert.equal(list.length,1);assert.equal("stdout" in list[0],false);
   const details=await f.call("list_processes",{activityId:"a",includePs:true});
   assert.equal(details[0].stdout,joined);
-  assert.equal((await f.client.listTools()).tools.length,80);
+  assert.equal((await f.client.listTools()).tools.length,71);
 });
 test("ps returns before inherited pipes close and preserves late output",async t=>{
   const f=await fixture(t);

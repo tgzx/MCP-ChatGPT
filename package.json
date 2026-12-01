@@ -1,6 +1,6 @@
 {
   "name": "mcp-chatgpt-full-pc-dev",
-  "version": "1.5.0",
+  "version": "1.6.0-dev.0",
   "type": "module",
   "private": true,
   "description": "MCP local para ChatGPT controlar PC com terminal, arquivos, processos e screenshots headless.",
@@ -18,6 +18,7 @@
     "test:local": "node scripts/test-local.mjs",
     "test:tools": "node tests/isolated-tools.mjs",
     "test:1.5": "node --test tests/mcp-1.5.test.mjs",
-    "logs:dry-run": "node scripts/cleanup-logs.mjs --dry-run"
+    "logs:dry-run": "node scripts/cleanup-logs.mjs --dry-run",
+    "test:1.6": "node --test tests/batch-1.6.test.mjs tests/file-coordination-1.6.test.mjs tests/search-many-1.6.test.mjs tests/stream-read-1.6.test.mjs tests/consolidation-1.6.test.mjs tests/f6-hardening-1.6.test.mjs tests/f7-catalog-1.6.test.mjs tests/f8-read-format-1.6.test.mjs"
   }
 }

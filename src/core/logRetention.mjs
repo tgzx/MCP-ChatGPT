@@ -5,6 +5,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { instanceId, localLogRoot, summaryLocation } from "./executionOutput.mjs";
 import { resolveVault } from "./activities.mjs";
+import { inventoryBatches } from "./batchInventory.mjs";
 
 export function expirationDate(closedAt, days=14) {
   const value=new Date(closedAt);
@@ -137,6 +138,11 @@ export async function cleanupLogs(config,{apply=false,now=new Date(),days=14,isA
     }catch(e){result.errors.push({...label,error:e.code||e.message});}
     finally{if(handle){await handle.close();await fs.unlink(lock).catch(()=>{});}}
   }
+  const batches=await inventoryBatches(config);
+  result.batchInventory=batches;
+  result.managedRawBytes+=batches.managedRawBytes;
+  // Never auto-release batches by age: explicit UUID confirmation preserves
+  // uncertain outcomes and replay protection, even on manual process-log cleanup.
   const warnTotal=config.logs?.warnRawBytes ?? 1024*1024*1024;
   const warnFree=config.logs?.warnFreeBytes ?? 1024*1024*1024;
   if(result.managedRawBytes-result.deletedBytes>warnTotal)result.warnings.push("Volume de logs brutos acima do limiar de aviso; revisar retenção.");

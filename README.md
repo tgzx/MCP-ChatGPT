@@ -2,9 +2,43 @@
 
 Servidor MCP local para ampliar a capacidade operacional de agentes de IA no Windows. O ChatGPT, por meio do PC Controller, pode consultar arquivos, executar comandos, controlar sessões dedicadas de navegador, investigar projetos e trabalhar com memória externa em Vault e cadernos de atividade.
 
-**Versão atual desta branch: 1.5.0 — 80 ferramentas — validada no Windows e funcionalmente pelo Secure MCP Tunnel.**
+**Branch `mcp-1.6` — versão `1.6.0-dev.0`, catálogo único de 71 ferramentas, homologação funcional local e pelo Secure MCP Tunnel concluída nos cenários testados. A branch histórica `mcp-1.5` mantém 80 ferramentas.**
 
 O princípio do projeto é o básico que funciona: dar à IA acesso às ferramentas e informações necessárias, sem tentar substituir seu raciocínio por automações rígidas. O servidor roda localmente; o túnel é a ponte de acesso, não uma implantação do MCP na nuvem.
+
+## MCP 1.6 — visão geral
+
+Execução agrupada, multi-patch com revisão, busca agrupada, leitura streaming e consolidação definitiva de ferramentas, preservando capacidades e terminal genérico. Sem cache persistente de conteúdo e sem WarmShell. O MCP é autossuficiente: descrições e schemas orientam seu uso mesmo em uma máquina sem Vault. O Vault é complementar e opcional.
+
+- `execute_batch`: recebe `operations` com id único, tool, arguments e dependsOn de IDs anteriores. Sequencial, stopOnError padrão; dependências falhas/pending não executam. Resultados por item, com estado e paginação. UUID fornecido pelo chamador evita replay do mesmo lote (não substitui idempotência de operações isoladas). Use status antes de repetir mutações após desconexão. Orçamentos de tempo/cancelamento interrompem agendamento entre operações, não garantem cancelamento imediato de handler ativo. Sucesso de chamada assíncrona não significa conclusão de processo/job externo.
+- `file_apply_patch`: modo legado preservado; modo patches ordenados exige expectedRevision SHA-256, obtida por read_file com startOffset=0. Um commit por arquivo; conflito ou trecho inválido cancela todos os patches desse arquivo. occurrence explícita para trecho repetido. BOM e encoding preservados.
+- `write_file`: modo legado overwrite preservado; create publica arquivo novo sem sobrescrever; replace exige expectedRevision e preserva encoding/BOM.
+- Coordenação de acesso por caminho canônico e identidade de hardlinks no runtime participante. Guarded replacement recusa hardlinks que seriam desfeitos por rename. Staging e revalidação antes de cada retry reduzem TOCTOU; não são CAS contra processos externos. Diretórios e operações externas não possuem transação global.
+- Resultados de lote no armazenamento local de logs, isolados por instância e UUID. Recuperação de conteúdo original por read_result; imagens em blocos nativos. Liberação manual de lotes completos via release_results com confirmação, preservando tombstone do ID. Não há limpeza automática nem duplicação de mutação por retry.
+
+- `file_search`: consultas múltiplas com contexto, revisão e paginação por consulta; lê cada arquivo uma vez no lote.
+- `read_file`: readMode=stream opcional, reduz pico de memória mantendo revisão integral; returnFormat=json opcional para leitura exata (indentação, espaços, quebras de linha e paginação), com texto e metadados em um objeto JSON. O formato text e os defaults anteriores permanecem preservados.
+- Operações compostas em ferramentas existentes: `project_detect` com inspect, `vault_read_preinstruction` com includeIndex, `vault_append_record` com registros ordenados; checkpoint de arquivos explícitos via execute_batch + write_file/patch guardados.
+- Catálogo público único de 71 ferramentas: sem seletor de perfil de exposição. Os 12 nomes redundantes não aparecem em tools/list nem aceitam chamada direta; suas capacidades estão consolidadas nos contratos canônicos. Aliases internos continuam acessíveis pelo execute_batch para não quebrar lotes legados. Configurações históricas toolProfile não alteram a exposição. Ferramentas avulsas de browser mantidas devido às diferenças de contrato e QA.
+
+- **F7 — experiência operacional da IA:** descrições e parâmetros orientam agrupamento, escolha de modo, recuperação e checkpoints, sem limitar PowerShell/CLI. Contratos canônicos preservados (71 ferramentas); catálogo e fidelidade JSON homologados pelo túnel. Avaliação comportamental controlada sem Vault ainda pendente.
+
+Contratos, exemplos, migração, benchmarks e limites: [Guia técnico da 1.6](docs/mcp-1.6.md). Histórico de engenharia: [F0–F9](docs/mcp-1.6-dev.md). Execute `npm run test:1.6` para a nova suíte.
+
+### Resultados de homologação
+
+| Cenário | Resultado observado |
+|---|---|
+| Seis leituras pelo túnel (amostra inicial, n=3) | 9,912 s → 2,289 s (4,33×) |
+| Seis criações protegidas pelo túnel (n=3) | 10,507 s → 1,918 s (5,48×) |
+| Streaming local de 64 MiB | Pico RSS ~75% menor; sem promessa de aceleração |
+| Fidelidade JSON pelo túnel | 9/9 casos exatos; páginas e SHA-256 verificados |
+| Lote de 200 operações pelo túnel | 200/200, ~4,62 s em uma execução |
+| Regressão local / STDIO / isolados | 98 aprovados, 1 skip; 23 aprovados, 5 skips; 47/47; zero falhas |
+
+Medições de latência iniciais foram realizadas no mesmo motor 1.6 antes da consolidação definitiva do catálogo; não são comparação completa entre versões nem garantia de velocidade. O custo local da coordenação/journal aumentou em algumas jornadas. Salesforce foi testado com mock, não org real. Consulte limites e pendências no guia técnico.
+
+As seções históricas a seguir descrevem a evolução das versões anteriores.
 
 ## MCP 1.5
 
@@ -108,21 +142,22 @@ A branch `mcp-1.1` adicionou as ferramentas semânticas de cadernos, arquivos/en
 
 - Contratos, exemplos e limites: [ferramentas semânticas](docs/semantic-tools.md).
 - Como executar as suítes de teste: [testes](tests/README.md).
-- Versão atual: [documentação técnica da 1.5](docs/mcp-1.5.md).
+- Versão atual desta branch: [documentação técnica da 1.6](docs/mcp-1.6.md).
 - Histórico: [radar da 1.3](docs/mcp-1.3-radar.md).
 - Histórico da versão anterior: [radar da 1.2](docs/mcp-1.2-radar.md).
 - `npm test`: testes dos novos contratos com arquivos/Git reais e Salesforce simulado.
 - `npm run test:local`: contratos locais via stdio real, sem acessar org Salesforce.
 - `npm run check`: sintaxe de todos os módulos de código e teste.
-- `npm run doctor`: versão, configuração e lista completa das 80 ferramentas.
+- `npm run doctor`: versão, configuração e lista completa das 71 ferramentas.
+- `npm run test:1.6`: regressão de Batch, integridade, buscas, streaming, consolidação, catálogo e fidelidade textual.
 - `npm run test:1.5`: regressão de leitura, terminal, logs, processos, navegador e auditoria com dados fictícios.
 
 ## Fonte de verdade da documentação
 
-- `README.md`: guia principal e atualizado para instalação, configuração e operação do MCP 1.5.
-- `TUNNEL_SETUP.md`: guia complementar de configuração do túnel, escrito para a 1.2; para versão e contagem atuais, prevalece este README (1.5.0 / 80 ferramentas).
-- `docs/mcp-1.5.md`: contratos, exemplos de uso e limitações da versão.
-- `PLANEJAMENTO.md` e `checklist.txt`: arquivos locais/legados de apoio. Não use como fonte principal de instalação do MCP 1.5.
+- `README.md`: guia principal e atualizado para instalação, configuração e operação do MCP 1.6.
+- `TUNNEL_SETUP.md`: guia complementar de configuração e atualização do túnel para a 1.6.
+- `docs/mcp-1.6.md`: contratos, exemplos de uso e limitações atuais; `docs/mcp-1.5.md` e `docs/semantic-tools.md` preservam documentação histórica.
+- `PLANEJAMENTO.md` e `checklist.txt`: arquivos locais/legados de apoio. Não use como fonte principal de instalação do MCP 1.6.
 
 O MCP não é deployado na OpenAI. Ele roda localmente no computador autorizado e é exposto ao ChatGPT pelo `tunnel-client.exe` usando um Secure MCP Tunnel.
 
@@ -143,11 +178,11 @@ ChatGPT
 → ferramentas como list_directory, read_file e ps
 ```
 
-Além de listagem de arquivos, foram validados pelo túnel real os novos contratos de leitura, terminal, logs, filtros de processos, start/stop/timeout e screenshot da versão 1.5.
+Além da cobertura da 1.5, foram validados pelo túnel real os contratos da 1.6 de agrupamento, recuperação, integridade, busca, streaming, JSON, catálogo consolidado, processos, PNG e cadernos em fixtures descartáveis.
 
 ## Ferramentas disponíveis
 
-A `mcp-1.5` expõe 80 ferramentas. A lista completa com contratos e limites fica em `docs/semantic-tools.md` e também pode ser conferida por `npm run doctor`.
+A `mcp-1.6` expõe 71 ferramentas. Consulte [o catálogo e guia da 1.6](docs/mcp-1.6.md) e confira os schemas anunciados em `tools/list` e os nomes via `npm run doctor`.
 
 Resumo por grupo:
 
@@ -196,12 +231,12 @@ MCP ChatGPT
 
 Observação sobre plano/conta: este fluxo foi validado com ChatGPT Plus pelo mantenedor do projeto. A disponibilidade de apps/conectores MCP, modo desenvolvedor e permissões de escrita pode variar por plano, workspace, permissões administrativas e rollout da OpenAI. Quando a UI diferir da documentação, siga a UI disponível na sua conta e mantenha o MCP restrito a máquinas e repositórios confiáveis.
 
-## Instalação via Git na branch `mcp-1.5`
+## Instalação via Git na branch `mcp-1.6`
 
-Use este caminho para instalar a versão 1.5 com as 80 ferramentas e as melhorias de recuperação, desempenho e gerenciamento de processos:
+Use este caminho para instalar a 1.6 com as 71 ferramentas consolidadas e as melhorias de eficiência, integridade e recuperação:
 
 ```bat
-git clone -b mcp-1.5 https://github.com/tgzx/MCP-ChatGPT.git "MCP ChatGPT"
+git clone -b mcp-1.6 https://github.com/tgzx/MCP-ChatGPT.git "MCP ChatGPT"
 cd /d "MCP ChatGPT"
 install-deps.cmd
 ```
@@ -212,7 +247,7 @@ Depois valide:
 doctor.cmd
 ```
 
-Resultado esperado: JSON com `ok: true`, `version: 1.5.0` e `toolCount: 80`.
+Resultado esperado: JSON com `ok: true`, `version: 1.6.0-dev.0` e `toolCount: 71`.
 
 ## Instalação a partir de ZIP em outro computador
 
@@ -381,7 +416,7 @@ Settings
 → Scan Tools / Criar
 ```
 
-Se tudo estiver certo, o ChatGPT vai escanear as ferramentas e exibir as actions do MCP. Para MCP 1.5, o esperado é descobrir 80 ferramentas e os parâmetros novos de read_file, ps, read_process e list_processes.
+Se tudo estiver certo, o ChatGPT vai escanear as ferramentas e exibir as actions do MCP. Para MCP 1.6, o esperado é descobrir 71 ferramentas, incluindo execute_batch, vault_append_record e evidence_record; read_file deve anunciar readMode e returnFormat.
 
 Quando alterar ferramentas depois, reinicie o servidor/tunnel e use o recurso de Scan Tools / Refresh / recriar app conforme a UI permitir. Algumas contas/workspaces podem manter um snapshot das actions aprovadas, então novas ferramentas ou mudanças de schema podem não aparecer até nova revisão/atualização do app/conector.
 
@@ -538,7 +573,7 @@ A key é usada apenas no terminal como `CONTROL_PLANE_API_KEY`.
 Não grave a key no YAML, no README ou no Git.
 ## Publicação / ZIP do projeto
 
-A 1.5 oferece um script de empacotamento com manifesto de arquivos-fonte. Para conferir sem gerar ZIP:
+O projeto oferece um script de empacotamento com manifesto de arquivos-fonte. Para conferir sem gerar ZIP:
 
 ```powershell
 powershell -NoProfile -File scripts/package-release.ps1
@@ -547,7 +582,7 @@ powershell -NoProfile -File scripts/package-release.ps1
 Para gerar um novo pacote, informe um caminho de destino que ainda não exista:
 
 ```powershell
-powershell -NoProfile -File scripts/package-release.ps1 -Create -OutputPath "C:\Temp\MCP-ChatGPT-1.5.zip"
+powershell -NoProfile -File scripts/package-release.ps1 -Create -OutputPath "C:\Temp\MCP-ChatGPT-1.6.zip"
 ```
 
 O pacote exclui configuração local, binário do túnel, perfis autenticados, Git, logs, screenshots e dependências instaladas. Preserve o package-lock.json para instalação reproduzível com npm ci. Obtenha o binário do túnel separadamente.
@@ -596,7 +631,7 @@ tunnel-run.cmd
 - Fluxo validado: tunnel criado na OpenAI Platform, API key usada localmente como `CONTROL_PLANE_API_KEY`, app/conector vinculado no ChatGPT e servidor MCP local exposto pelo `tunnel-client.exe`.
 - O MCP não foi deployado na OpenAI; ele continuou rodando localmente.
 - Ferramentas descobertas pelo ChatGPT: sim.
-- Testes reais da 1.5: leitura paginada, recuperação de saída, processos, logs por caderno e PNG, conforme a seção de resultados.
+- Testes reais da 1.6: catálogo de 71, Batch, leitura JSON exata, streaming, edição protegida, busca paginada, recuperação de terminal/PNG e associação a caderno. Consulte o guia técnico.
 
 ## Dependências e pré-requisitos detalhados
 

@@ -1,4 +1,4 @@
-# Tunnel OpenAI — setup local MCP 1.2
+# Tunnel OpenAI — setup local MCP 1.6
 
 Este arquivo é o guia focado no Secure MCP Tunnel. Para instalação completa do projeto, use primeiro o `README.md`.
 
@@ -12,16 +12,17 @@ ChatGPT
 → Secure MCP Tunnel
 → tunnel-client.exe rodando no PC
 → servidor MCP local em Node.js via stdio
-→ 77 ferramentas do MCP 1.2
+→ 71 ferramentas do MCP 1.6
 ```
 
-## O que este projeto expõe na branch `mcp-1.2`
+## O que este projeto expõe na branch `mcp-1.6`
 
-Servidor MCP local em Node.js via stdio, versão `1.2.0`, com 77 ferramentas:
+Servidor MCP local em Node.js via stdio, versão `1.6.0-dev.0`, com 71 ferramentas:
 
 - terminal/processos;
 - arquivos e pastas;
-- browser Playwright persistente;
+- browser Playwright com sessões dedicadas efêmeras, persistentes e CDP;
+- execução agrupada, recuperação de resultados, leitura JSON/streaming e revisão de arquivos;
 - vault/cadernos vivos;
 - bootstrap autossuficiente do vault (`vault_doctor`, `vault_bootstrap_plan`, `vault_ensure_structure`, `vault_bootstrap_apply`);
 - busca/patch/diff/JSON/encoding/mojibake;
@@ -35,7 +36,7 @@ Valide a contagem com:
 doctor.cmd
 ```
 
-Resultado esperado: `ok: true`, `version: 1.2.0` e `toolCount: 77`.
+Resultado esperado: `ok: true`, `version: 1.6.0-dev.0` e `toolCount: 71`.
 
 ## Arquivos principais
 
@@ -164,7 +165,7 @@ Quando mudar tools, schemas ou descrições:
 
 1. Reinicie o servidor/tunnel.
 2. Use Scan Tools / Refresh / recriar app conforme a UI permitir.
-3. Confirme que o ChatGPT descobriu a contagem esperada de ferramentas.
+3. Confirme 71 ferramentas e o parâmetro returnFormat de read_file; o catálogo antigo de 83 ferramentas não é mais oferecido. Veja [guia de migração e operação](docs/mcp-1.6.md).
 
 Algumas contas/workspaces podem manter snapshot das actions aprovadas. Nesse caso, uma mudança no MCP local pode não aparecer automaticamente no ChatGPT até atualizar/revisar o app/conector.
 
@@ -189,7 +190,7 @@ api_key: "env:CONTROL_PLANE_API_KEY"
 ### Nenhuma ferramenta aparece no ChatGPT
 
 - Confirme que `tunnel-run.cmd` está aberto.
-- Confirme que `doctor.cmd` retorna `toolCount: 77`.
+- Confirme que `doctor.cmd` retorna `toolCount: 71`.
 - Faça Scan Tools / Refresh / recrie o app, conforme a UI permitir.
 - Confirme se o `tunnel_id` do app é o mesmo do profile YAML.
 
@@ -223,4 +224,4 @@ Troque para uma porta livre ou encerre o processo antigo do tunnel.
 
 ## Arquivos locais/legados
 
-`PLANEJAMENTO.md` e `checklist.txt` podem existir na pasta local como material de apoio ou rascunho antigo. Para instalar e configurar o MCP 1.2, use `README.md` e este `TUNNEL_SETUP.md`.
+`PLANEJAMENTO.md` e `checklist.txt` podem existir na pasta local como material de apoio ou rascunho antigo. Para instalar e configurar o MCP 1.6, use `README.md` e este `TUNNEL_SETUP.md`.

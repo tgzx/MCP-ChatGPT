@@ -9,7 +9,7 @@ const requests = new AsyncLocalStorage();
 const queues = new Map();
 const sizes = new Map();
 const MAX_BYTES = 10 * 1024 * 1024;
-const fields = new Set(["pid","sessionId","activityId","browserName","width","height","fullPage","waitUntil","chars","timeoutMs","exitCode","count","mode","headless","closed","type"]);
+const fields = new Set(["pid","sessionId","activityId","browserName","width","height","fullPage","waitUntil","chars","timeoutMs","exitCode","count","mode","headless","closed","type","batchId","itemId","tool"]);
 function safeDetails(payload) {
   return Object.fromEntries(Object.entries(payload).filter(([key,value]) => fields.has(key) &&
     (typeof value === "number" || typeof value === "boolean" || value === null ||

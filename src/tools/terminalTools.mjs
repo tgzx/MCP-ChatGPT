@@ -14,7 +14,7 @@ const destination = { activityId: z.string().optional(), subactivityId: z.string
 export function registerTerminalTools(server, context) {
   server.tool(
     "ps",
-    "Executa PowerShell; informe activityId do caderno quando aplicável.",
+    "Executa comando PowerShell com retorno de stdout/stderr e exitCode. Use para CLI, diagnósticos, scripts e tarefas não cobertas por ferramentas específicas; start_ps para execução longa. Associe activityId quando aplicável; confira outputPending.",
     {
       command: z.string(),
       cwd: z.string().default(process.cwd()),
@@ -35,7 +35,7 @@ export function registerTerminalTools(server, context) {
 
   server.tool(
     "start_ps",
-    "Inicia PowerShell longo; informe activityId do caderno quando aplicável.",
+    "Inicia PowerShell em segundo plano. Use para tarefas longas; retorna sessionId, não conclusão. Consulte read_process para saída e estado final. Informe activityId quando aplicável.",
     {
       command: z.string(),
       cwd: z.string().default(process.cwd()),
@@ -59,12 +59,12 @@ export function registerTerminalTools(server, context) {
 
   server.tool(
     "read_process",
-    "Lê stdout/stderr de start_ps ou ps com sessionId; offsets 0 recuperam o início.",
+    "Lê saída e estado de start_ps ou ps com sessionId. Recupere stdout/stderr separadamente pelos offsets retornados (0 para início); não repita comando só para recuperar saída.",
     {
       sessionId: z.string(),
       maxChars: z.number().int().min(1000).max(120000).default(30000),
-      stdoutOffset: z.number().int().min(0).optional(),
-      stderrOffset: z.number().int().min(0).optional()
+      stdoutOffset: z.number().int().min(0).optional().describe('Offset de stdout; 0 recupera início; omitir retorna trecho recente.'),
+      stderrOffset: z.number().int().min(0).optional().describe('Offset independente de stderr; 0 recupera início.')
     },
     async ({ sessionId, maxChars, stdoutOffset, stderrOffset }) => {
       const session = readProcessSession(sessionId, context.config);
