@@ -2,7 +2,7 @@
 
 Servidor MCP local para ampliar a capacidade operacional de agentes de IA no Windows. O ChatGPT, por meio do PC Controller, pode consultar arquivos, executar comandos, controlar sessões dedicadas de navegador, investigar projetos e trabalhar com memória externa em Vault e cadernos de atividade.
 
-**Branch `mcp-1.6` — versão `1.6.0-dev.0`, catálogo único de 71 ferramentas, homologação funcional local e pelo Secure MCP Tunnel concluída nos cenários testados. A branch histórica `mcp-1.5` mantém 80 ferramentas.**
+**Branch `mcp-1.6` — versão `1.6.0`, catálogo único de 71 ferramentas, homologação funcional local e pelo Secure MCP Tunnel concluída nos cenários testados. A branch histórica `mcp-1.5` mantém 80 ferramentas.**
 
 O princípio do projeto é o básico que funciona: dar à IA acesso às ferramentas e informações necessárias, sem tentar substituir seu raciocínio por automações rígidas. O servidor roda localmente; o túnel é a ponte de acesso, não uma implantação do MCP na nuvem.
 
@@ -247,7 +247,7 @@ Depois valide:
 doctor.cmd
 ```
 
-Resultado esperado: JSON com `ok: true`, `version: 1.6.0-dev.0` e `toolCount: 71`.
+Resultado esperado: JSON com `ok: true`, `version: 1.6.0` e `toolCount: 71`.
 
 ## Instalação a partir de ZIP em outro computador
 

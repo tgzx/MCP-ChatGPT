@@ -1,7 +1,7 @@
 # MCP 1.6 — histórico de engenharia F0–F9
 
-> Registro histórico de etapas e benchmarks, não o contrato vigente. A 1.6.0-dev.0 expõe apenas 71 ferramentas; F8/F9 e oito jornadas adicionais foram homologadas no túnel real. Para instalação, contratos atuais e resultados consolidados, consulte [o guia técnico da 1.6](mcp-1.6.md). Estados e contagens de etapas anteriores abaixo são históricos.
-Status: 1.6.0-dev.0, não publicada; branch mcp-1.6. Baseline 1.5.0 (80 tools). Nesta fase 81 ferramentas, preservando nomes e capacidades; somente execute_batch adicionado. Não utilizar o túnel ativo para testar sem autorização.
+> Registro histórico de etapas e benchmarks, não o contrato vigente. A release 1.6.0 expõe apenas 71 ferramentas; F8/F9 e oito jornadas adicionais foram homologadas no túnel real. Para instalação, contratos atuais e resultados consolidados, consulte [o guia técnico da 1.6](mcp-1.6.md). Estados e contagens de etapas anteriores abaixo são históricos.
+Status histórico inicial: 1.6.0-dev.0, não publicada à época; branch mcp-1.6. Baseline 1.5.0 (80 tools). Nesta fase 81 ferramentas, preservando nomes e capacidades; somente execute_batch adicionado. Não utilizar o túnel ativo para testar sem autorização.
 
 ## Contrato execute_batch
 Exemplo: {"operations":[{"id":"read1","tool":"read_file","arguments":{"targetPath":"C:/repo/a.txt"}},{"id":"read2","tool":"read_file","arguments":{"targetPath":"C:/repo/b.txt"}}]}

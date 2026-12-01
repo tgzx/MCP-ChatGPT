@@ -17,7 +17,7 @@ ChatGPT
 
 ## O que este projeto expõe na branch `mcp-1.6`
 
-Servidor MCP local em Node.js via stdio, versão `1.6.0-dev.0`, com 71 ferramentas:
+Servidor MCP local em Node.js via stdio, versão `1.6.0`, com 71 ferramentas:
 
 - terminal/processos;
 - arquivos e pastas;
@@ -36,7 +36,7 @@ Valide a contagem com:
 doctor.cmd
 ```
 
-Resultado esperado: `ok: true`, `version: 1.6.0-dev.0` e `toolCount: 71`.
+Resultado esperado: `ok: true`, `version: 1.6.0` e `toolCount: 71`.
 
 ## Arquivos principais
 

@@ -17,7 +17,7 @@ foreach($folder in @('src','scripts','tests','docs')){
     $files=Get-SafeSourceFiles $dir
     foreach($file in $files){
         $ext=[IO.Path]::GetExtension($file).ToLowerInvariant()
-        if($ext -notin @('.mjs','.ps1','.md')){continue}
+        if($ext -notin @('.mjs','.ps1','.md') -and $file -ne (Join-Path $root 'tests\fixtures\f7-catalog-baseline.json')){continue}
         $relative=$file.Substring($root.Length+1)
         if($relative -match '(^|[\\/])(?:node_modules|browser-profiles|logs|screenshots|work|tmp|\.git)([\\/]|$)'){continue}
         $item=Get-Item -LiteralPath $file -Force

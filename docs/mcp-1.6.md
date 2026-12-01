@@ -1,10 +1,10 @@
 # MCP ChatGPT Full PC Dev — guia técnico da 1.6
 
-**Branch:** mcp-1.6 · **Versão do pacote:** 1.6.0-dev.0 · **Catálogo:** 71 ferramentas públicas. Homologação funcional local e pelo túnel Windows concluída nos cenários abaixo. Este guia é a referência atual; [histórico F0–F9](mcp-1.6-dev.md) registra a evolução, e [1.5](mcp-1.5.md) documenta o baseline.
+**Branch:** mcp-1.6 · **Versão do pacote:** 1.6.0 · **Catálogo:** 71 ferramentas públicas. Homologação funcional local e pelo túnel Windows concluída nos cenários abaixo. Este guia é a referência atual; [histórico F0–F9](mcp-1.6-dev.md) registra a evolução, e [1.5](mcp-1.5.md) documenta o baseline.
 
 ## Instalação, atualização e operação independente
 
-Siga o [README](../README.md) e o [guia do túnel](../TUNNEL_SETUP.md). Em uma nova máquina, clone a branch mcp-1.6, execute install-deps.cmd e doctor.cmd. Confirme version=1.6.0-dev.0 e toolCount=71. Obtenha o executável do túnel separadamente e configure seu próprio acesso. O servidor é local; o GitHub hospeda o código, não o servidor em execução.
+Siga o [README](../README.md) e o [guia do túnel](../TUNNEL_SETUP.md). Em uma nova máquina, clone a branch mcp-1.6, execute install-deps.cmd e doctor.cmd. Confirme version=1.6.0 e toolCount=71. Obtenha o executável do túnel separadamente e configure seu próprio acesso. O servidor é local; o GitHub hospeda o código, não o servidor em execução.
 
 Ao migrar da 1.5, preserve uma instalação funcional para rollback, encerre apenas o túnel que pretende substituir, inicie a 1.6 e atualize Scan Tools/Refresh do conector. Confirme 71 ferramentas e read_file.returnFormat. O mesmo tunnel_id não deve ser usado por dois clientes simultaneamente. Não compartilhe chave, perfil autenticado, logs, configuração privada ou Vault. O campo antigo toolProfile não seleciona catálogos nesta versão.
 
