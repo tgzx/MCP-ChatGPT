@@ -8,7 +8,9 @@ O princípio do projeto é o básico que funciona: dar à IA acesso às ferramen
 
 ## MCP 1.7 — início rápido dos clones
 
-Use **a mesma pasta do MCP e os mesmos arquivos `.cmd`**. O argumento escolhe o perfil. O PC Controller principal usa o perfil padrão quando o argumento é omitido.
+Na pasta do MCP 1.7, abra **`tunnel-menu.cmd`** com dois cliques. Escolha **Cadastrar um clone** e informe um nome, como `eduard`, e o ID do túnel criado na OpenAI Platform. Depois use **Abrir um perfil** e escolha pelo número. A janela do perfil recebe a chave de runtime. Quando **Consultar status** mostrar `Pronto`, vincule o mesmo ID ao plugin no ChatGPT.
+
+Use **a mesma pasta do MCP e os mesmos arquivos** para Eduard, Maria e o principal. Para abrir diretamente pelo PowerShell, passe o nome do perfil ao comando. O argumento omitido seleciona o principal.
 
 | Plugin no ChatGPT | Perfil no terminal | Como abrir depois do cadastro |
 | --- | --- | --- |
@@ -16,9 +18,7 @@ Use **a mesma pasta do MCP e os mesmos arquivos `.cmd`**. O argumento escolhe o 
 | PC CTRL Eduard | `eduard` | `.\tunnel-run.cmd eduard` |
 | PC Controller Maria | `maria` | `.\tunnel-run.cmd maria` |
 
-**Primeira vez com Eduard.** Crie um Secure MCP Tunnel na OpenAI Platform. Abra o Terminal do Windows na pasta da 1.7 e execute `.\tunnel-init.cmd eduard`. Informe o ID do túnel quando solicitado. Depois execute `.\tunnel-run.cmd eduard` e informe a chave de runtime no terminal. Em outra aba, `.\tunnel-status.cmd eduard` deve mostrar `Pronto`. Aí crie e instale **PC CTRL Eduard** no ChatGPT Web com o mesmo ID.
-
-**Próximos usos.** Abra um terminal por perfil e execute o comando da tabela. Cada clone tem sessões, navegador, capturas, logs e resultados de lote próprios. Para adicionar Maria, repita o cadastro com `maria` e outro túnel.
+**Próximos usos.** Escolha um perfil já cadastrado no menu ou execute o comando da tabela. Cada clone tem sessões, navegador, capturas, logs e resultados de lote próprios. Para adicionar Maria, repita o cadastro com `maria` e outro túnel.
 
 O [guia de configuração](TUNNEL_SETUP.md#clones-do-pc-controller) mostra o passo a passo, como usar o clone em um [chat ou Workspace Agent](TUNNEL_SETUP.md#usar-o-clone-em-um-chat-ou-workspace-agent) e o que conferir se o plugin não descobrir as ferramentas.
 
@@ -233,6 +233,7 @@ MCP ChatGPT
 ├─ tunnel-doctor.cmd
 ├─ tunnel-run.cmd
 ├─ tunnel-status.cmd
+├─ tunnel-menu.cmd
 ├─ tunnel-client.exe        # obtido separadamente
 ├─ README.md
 └─ TUNNEL_SETUP.md

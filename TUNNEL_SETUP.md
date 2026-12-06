@@ -47,6 +47,7 @@ O JSON deve mostrar `ok: true`, `version: 1.7.0` e `toolCount: 71`.
 - `tunnel-doctor.cmd`: valida o profile do tunnel-client usando a API key informada no terminal.
 - `tunnel-run.cmd`: mantém o tunnel rodando para o ChatGPT usar.
 - `tunnel-status.cmd` consulta a prontidão do perfil e mostra o endereço local do painel.
+- `tunnel-menu.cmd` abre o assistente PowerShell para cadastrar, abrir e consultar os perfis.
 - `README.md`: guia principal de instalação e troubleshooting.
 
 ## Pré-requisitos
@@ -81,7 +82,17 @@ Cada clone combina **nome local**, **ID de túnel** e **nome do plugin no ChatGP
 | PC CTRL Eduard | `eduard` | ID próprio do Eduard |
 | PC Controller Maria | `maria` | ID próprio da Maria |
 
-### Cadastrar um clone pela primeira vez
+### Usar o menu PowerShell
+
+Abra **`tunnel-menu.cmd`** com dois cliques na pasta da 1.7.
+
+1. Selecione **1. Cadastrar um clone**. Digite um nome curto, como `eduard`, e cole o ID criado na OpenAI Platform. Se o perfil já existe, escolha a opção 2.
+2. Selecione **2. Abrir um perfil** e escolha o número do Eduard. Uma janela separada mostra a saída do túnel e recebe a chave de runtime quando solicitada. Mantenha essa janela aberta enquanto usar o plugin.
+3. No menu, selecione **3. Consultar status** e escolha o Eduard. Quando aparecer `Pronto`, use o mesmo ID em [Conectar ao ChatGPT](#conectar-ao-chatgpt).
+
+Nos próximos usos, escolha o perfil já cadastrado pela opção 2. Para consultar ou abrir a Maria, selecione o número dela na mesma lista.
+
+### Cadastrar pelo terminal
 
 1. Crie o túnel na OpenAI Platform e copie o `tunnel_id`. Se você já criou o túnel do Eduard, use esse mesmo ID.
 2. Na pasta da 1.7, execute `.\tunnel-init.cmd eduard` e informe o ID. O comando grava `%APPDATA%\tunnel-client\eduard.yaml` e preserva perfis existentes. O ID e os caminhos ficam no YAML. A chave de runtime é solicitada no terminal.

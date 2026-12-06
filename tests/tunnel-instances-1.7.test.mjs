@@ -143,3 +143,59 @@ test("Windows launcher creates independent profiles without overwriting an exist
   }
   assert.equal(await fs.readFile(generated("eduard"), "utf8"), first);
 });
+
+test("interactive menu registers a clone, handles errors, and opens the selected profile", {
+  skip: process.platform !== "win32" || !existsSync(path.join(repo, "tunnel-client.exe"))
+}, async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mcp17-menu-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 4 }));
+  const env = {
+    ...process.env,
+    APPDATA: path.join(dir, "roaming"),
+    LOCALAPPDATA: path.join(dir, "local"),
+    MCP_TEST_LAUNCH_RECORD: path.join(dir, "launch.json")
+  };
+  const idA = "tunnel_" + "1".repeat(32);
+  const idB = "tunnel_" + "2".repeat(32);
+  const profileFile = name => path.join(env.APPDATA, "tunnel-client", name + ".yaml");
+
+  function runMenu(command, args, answers) {
+    return new Promise((resolve, reject) => {
+      const child = execFile(command, args, { cwd: repo, env, windowsHide: true, timeout: 15000 },
+        (error, stdout, stderr) => error ? reject(Object.assign(error, { stdout, stderr })) : resolve({ stdout, stderr }));
+      child.stdin.on("error", reject);
+      child.stdin.end(answers.join("\r\n") + "\r\n");
+    });
+  }
+
+  const configured = await runMenu("cmd.exe", ["/d", "/c", "tunnel-menu.cmd"], [
+    "2", "1", "eduard", idA, "n", "1", "maria", idB, "n", "3", "8", "3", "1", "1", "eduard", "0"
+  ]);
+  assert.match(configured.stdout, /Nenhum perfil cadastrado/);
+  assert.match(configured.stdout, /Perfil 'eduard' cadastrado/);
+  assert.match(configured.stdout, /Perfil 'maria' cadastrado/);
+  assert.match(configured.stdout, /Perfil invalido/);
+  assert.match(configured.stdout, /O perfil 'eduard' ja existe/);
+  assert.match(configured.stderr, /Sem URL de saude para 'eduard'/);
+  const eduardYaml = await fs.readFile(profileFile("eduard"), "utf8");
+  assert.ok(eduardYaml.includes(idA));
+  assert.ok((await fs.readFile(profileFile("maria"), "utf8")).includes(idB));
+
+  const stub = [
+    "function Start-Process {",
+    "  param($FilePath, $ArgumentList, $WorkingDirectory, $WindowStyle)",
+    "  @{ FilePath=$FilePath; Arguments=$ArgumentList; Directory=$WorkingDirectory; Window=$WindowStyle } |",
+    "    ConvertTo-Json -Compress | Set-Content -LiteralPath $env:MCP_TEST_LAUNCH_RECORD -Encoding ASCII",
+    "}",
+    "& '.\\scripts\\tunnel-menu.ps1'"
+  ].join("\n");
+  const encoded = Buffer.from(stub, "utf16le").toString("base64");
+  const opened = await runMenu("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-EncodedCommand", encoded], ["2", "2", "0"]);
+  assert.match(opened.stdout, /Janela aberta para 'maria'/);
+  const launch = JSON.parse(await fs.readFile(env.MCP_TEST_LAUNCH_RECORD, "utf8"));
+  assert.equal(launch.FilePath, env.ComSpec);
+  assert.equal(launch.Arguments, "/d /k .\\tunnel-run.cmd maria");
+  assert.equal(path.resolve(launch.Directory).toLowerCase(), path.resolve(repo).toLowerCase());
+  assert.equal(launch.Window, "Normal");
+  assert.equal(await fs.readFile(profileFile("eduard"), "utf8"), eduardYaml);
+});
