@@ -2,11 +2,15 @@
 
 Servidor MCP local para ampliar a capacidade operacional de agentes de IA no Windows. O ChatGPT, por meio do PC Controller, pode consultar arquivos, executar comandos, controlar sessões dedicadas de navegador, investigar projetos e trabalhar com memória externa em Vault e cadernos de atividade.
 
-**Branch `mcp-1.6` — versão `1.6.0`, catálogo único de 71 ferramentas, homologação funcional local e pelo Secure MCP Tunnel concluída nos cenários testados. A branch histórica `mcp-1.5` mantém 80 ferramentas.**
+**Branch `mcp-1.7` — versão `1.7.0` com 71 ferramentas e perfis de túnel independentes para a mesma instalação.**
 
 O princípio do projeto é o básico que funciona: dar à IA acesso às ferramentas e informações necessárias, sem tentar substituir seu raciocínio por automações rígidas. O servidor roda localmente; o túnel é a ponte de acesso, não uma implantação do MCP na nuvem.
 
-## MCP 1.6 — visão geral
+## MCP 1.7 — perfis do PC Controller
+
+O PC Controller principal usa o perfil padrão. Cada clone, como **PC CTRL Eduard** ou **PC Controller Maria**, usa um nome, um Secure MCP Tunnel e um plugin próprios, apontando para a mesma pasta do MCP. Cada clone tem processo, perfis de navegador, capturas, logs e resultados de lote próprios. Veja o [guia de perfis](TUNNEL_SETUP.md#clones-do-pc-controller).
+
+## MCP 1.6 — contratos preservados
 
 Execução agrupada, multi-patch com revisão, busca agrupada, leitura streaming e consolidação definitiva de ferramentas, preservando capacidades e terminal genérico. Sem cache persistente de conteúdo e sem WarmShell. O MCP é autossuficiente: descrições e schemas orientam seu uso mesmo em uma máquina sem Vault. O Vault é complementar e opcional.
 
@@ -142,7 +146,7 @@ A branch `mcp-1.1` adicionou as ferramentas semânticas de cadernos, arquivos/en
 
 - Contratos, exemplos e limites: [ferramentas semânticas](docs/semantic-tools.md).
 - Como executar as suítes de teste: [testes](tests/README.md).
-- Versão atual desta branch: [documentação técnica da 1.6](docs/mcp-1.6.md).
+- Contratos das ferramentas descritos na [documentação técnica da 1.6](docs/mcp-1.6.md).
 - Histórico: [radar da 1.3](docs/mcp-1.3-radar.md).
 - Histórico da versão anterior: [radar da 1.2](docs/mcp-1.2-radar.md).
 - `npm test`: testes dos novos contratos com arquivos/Git reais e Salesforce simulado.
@@ -150,14 +154,15 @@ A branch `mcp-1.1` adicionou as ferramentas semânticas de cadernos, arquivos/en
 - `npm run check`: sintaxe de todos os módulos de código e teste.
 - `npm run doctor`: versão, configuração e lista completa das 71 ferramentas.
 - `npm run test:1.6`: regressão de Batch, integridade, buscas, streaming, consolidação, catálogo e fidelidade textual.
+- `npm run test:1.7` valida o isolamento entre instâncias stdio e a criação de perfis no Windows com o cliente instalado.
 - `npm run test:1.5`: regressão de leitura, terminal, logs, processos, navegador e auditoria com dados fictícios.
 
 ## Fonte de verdade da documentação
 
-- `README.md`: guia principal e atualizado para instalação, configuração e operação do MCP 1.6.
-- `TUNNEL_SETUP.md`: guia complementar de configuração e atualização do túnel para a 1.6.
+- `README.md` reúne instalação, configuração e operação do MCP.
+- `TUNNEL_SETUP.md` documenta a configuração do túnel principal e dos clones.
 - `docs/mcp-1.6.md`: contratos, exemplos de uso e limitações atuais; `docs/mcp-1.5.md` e `docs/semantic-tools.md` preservam documentação histórica.
-- `PLANEJAMENTO.md` e `checklist.txt`: arquivos locais/legados de apoio. Não use como fonte principal de instalação do MCP 1.6.
+- `PLANEJAMENTO.md` e `checklist.txt` são arquivos locais de versões anteriores.
 
 O MCP não é deployado na OpenAI. Ele roda localmente no computador autorizado e é exposto ao ChatGPT pelo `tunnel-client.exe` usando um Secure MCP Tunnel.
 
@@ -182,7 +187,7 @@ Além da cobertura da 1.5, foram validados pelo túnel real os contratos da 1.6 
 
 ## Ferramentas disponíveis
 
-A `mcp-1.6` expõe 71 ferramentas. Consulte [o catálogo e guia da 1.6](docs/mcp-1.6.md) e confira os schemas anunciados em `tools/list` e os nomes via `npm run doctor`.
+A `mcp-1.7` expõe 71 ferramentas. Consulte [o catálogo](docs/mcp-1.6.md) e confira os schemas anunciados em `tools/list` e os nomes via `npm run doctor`.
 
 Resumo por grupo:
 
@@ -215,6 +220,7 @@ MCP ChatGPT
 ├─ tunnel-init.cmd
 ├─ tunnel-doctor.cmd
 ├─ tunnel-run.cmd
+├─ tunnel-status.cmd
 ├─ tunnel-client.exe        # obtido separadamente
 ├─ README.md
 └─ TUNNEL_SETUP.md
@@ -231,12 +237,12 @@ MCP ChatGPT
 
 Observação sobre plano/conta: este fluxo foi validado com ChatGPT Plus pelo mantenedor do projeto. A disponibilidade de apps/conectores MCP, modo desenvolvedor e permissões de escrita pode variar por plano, workspace, permissões administrativas e rollout da OpenAI. Quando a UI diferir da documentação, siga a UI disponível na sua conta e mantenha o MCP restrito a máquinas e repositórios confiáveis.
 
-## Instalação via Git na branch `mcp-1.6`
+## Instalação via Git na branch `mcp-1.7`
 
-Use este caminho para instalar a 1.6 com as 71 ferramentas consolidadas e as melhorias de eficiência, integridade e recuperação:
+Instale a partir da branch `mcp-1.7`.
 
 ```bat
-git clone -b mcp-1.6 https://github.com/tgzx/MCP-ChatGPT.git "MCP ChatGPT"
+git clone -b mcp-1.7 https://github.com/tgzx/MCP-ChatGPT.git "MCP ChatGPT"
 cd /d "MCP ChatGPT"
 install-deps.cmd
 ```
@@ -247,7 +253,7 @@ Depois valide:
 doctor.cmd
 ```
 
-Resultado esperado: JSON com `ok: true`, `version: 1.6.0` e `toolCount: 71`.
+O JSON deve mostrar `ok: true`, `version: 1.7.0` e `toolCount: 71`.
 
 ## Instalação a partir de ZIP em outro computador
 
@@ -335,18 +341,7 @@ Esse script gera o arquivo:
 %APPDATA%\tunnel-client\mcp-chatgpt-full-pc-dev.yaml
 ```
 
-O profile aponta para o servidor MCP local usando caminhos curtos do Windows e barras `/`, evitando bugs de escape em YAML/comando.
-
-Formato esperado do comando no YAML:
-
-```yaml
-mcp:
-  commands:
-    - channel: main
-      command: "C:/PROGRA~1/nodejs/node.exe C:/Users/User/DOCUME~1/MCPCHA~1/src/app.mjs"
-```
-
-Atenção: o caminho exato muda conforme usuário, idioma do Windows e local da pasta.
+O perfil aponta para `src/app.mjs` nesta instalação. Os perfis criados na 1.7 usam porta local automática. Para configurar um clone, passe um nome ao script e siga o [guia de perfis](TUNNEL_SETUP.md#clones-do-pc-controller).
 ### 7. Obter Runtime API Key
 
 Acesse:
@@ -416,7 +411,7 @@ Settings
 → Scan Tools / Criar
 ```
 
-Se tudo estiver certo, o ChatGPT vai escanear as ferramentas e exibir as actions do MCP. Para MCP 1.6, o esperado é descobrir 71 ferramentas, incluindo execute_batch, vault_append_record e evidence_record; read_file deve anunciar readMode e returnFormat.
+O ChatGPT deve descobrir 71 ferramentas, incluindo `execute_batch`, `vault_append_record` e `evidence_record`. A ferramenta `read_file` anuncia `readMode` e `returnFormat`.
 
 Quando alterar ferramentas depois, reinicie o servidor/tunnel e use o recurso de Scan Tools / Refresh / recriar app conforme a UI permitir. Algumas contas/workspaces podem manter um snapshot das actions aprovadas, então novas ferramentas ou mudanças de schema podem não aparecer até nova revisão/atualização do app/conector.
 

@@ -3,13 +3,16 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { readFile } from 'node:fs/promises';
 
 import { loadConfig } from "./core/config.mjs";
-import { ROOT_DIR } from "./core/paths.mjs";
+import { INSTANCE_NAME, ROOT_DIR, SCREENSHOT_DIR } from "./core/paths.mjs";
 import { registerAllTools } from "./tools/index.mjs";
 import { closeDiagnosticLog } from "./core/logger.mjs";
 import { stopTemporaryPrograms } from "./core/semantic.mjs";
 import { shutdownTemporaryExecutions } from "./core/processStore.mjs";
 import { closeScreenshotPools } from "./core/screenshotPool.mjs";
 import { closeEphemeralBrowserSessions } from "./core/browserStore.mjs";
+
+// This key is for tunnel-client polling. MCP tools and their child processes do not need it.
+delete process.env.CONTROL_PLANE_API_KEY;
 
 const config = await loadConfig();
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
@@ -21,6 +24,8 @@ if (process.argv.includes("--doctor")) {
     ok: true,
     rootDir: ROOT_DIR,
     profileName: config.profileName,
+    instanceName: INSTANCE_NAME || null,
+    screenshotDir: SCREENSHOT_DIR,
     version,
     toolCount: tools.length,
     tools,

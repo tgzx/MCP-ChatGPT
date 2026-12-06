@@ -1,4 +1,4 @@
-# Tunnel OpenAI — setup local MCP 1.6
+# Secure MCP Tunnel — configuração do MCP 1.7
 
 Este arquivo é o guia focado no Secure MCP Tunnel. Para instalação completa do projeto, use primeiro o `README.md`.
 
@@ -12,12 +12,12 @@ ChatGPT
 → Secure MCP Tunnel
 → tunnel-client.exe rodando no PC
 → servidor MCP local em Node.js via stdio
-→ 71 ferramentas do MCP 1.6
+→ 71 ferramentas do MCP 1.7
 ```
 
-## O que este projeto expõe na branch `mcp-1.6`
+## Ferramentas da versão 1.7
 
-Servidor MCP local em Node.js via stdio, versão `1.6.0`, com 71 ferramentas:
+O servidor MCP local em Node.js via stdio, versão `1.7.0`, expõe 71 ferramentas.
 
 - terminal/processos;
 - arquivos e pastas;
@@ -36,7 +36,7 @@ Valide a contagem com:
 doctor.cmd
 ```
 
-Resultado esperado: `ok: true`, `version: 1.6.0` e `toolCount: 71`.
+O JSON deve mostrar `ok: true`, `version: 1.7.0` e `toolCount: 71`.
 
 ## Arquivos principais
 
@@ -46,6 +46,7 @@ Resultado esperado: `ok: true`, `version: 1.6.0` e `toolCount: 71`.
 - `tunnel-init.cmd`: gera o profile local do tunnel-client.
 - `tunnel-doctor.cmd`: valida o profile do tunnel-client usando a API key informada no terminal.
 - `tunnel-run.cmd`: mantém o tunnel rodando para o ChatGPT usar.
+- `tunnel-status.cmd` consulta a prontidão do perfil e mostra o endereço local do painel.
 - `README.md`: guia principal de instalação e troubleshooting.
 
 ## Pré-requisitos
@@ -105,7 +106,27 @@ Cole a Runtime API Key quando o terminal pedir e deixe a janela aberta enquanto 
 
 9. Teste pelo ChatGPT com `list_directory`, `read_file` ou `vault_resolve`.
 
-## Formato do profile gerado
+## Clones do PC Controller
+
+O PC Controller principal usa o perfil `mcp-chatgpt-full-pc-dev` quando o comando é chamado sem nome. Um perfil principal existente pode continuar sendo usado. O inicializador preserva os arquivos já criados.
+
+Crie um Secure MCP Tunnel na OpenAI Platform para cada clone. Na mesma pasta do MCP, configure e valide o clone com seu ID e a chave de runtime correspondente.
+
+```bat
+tunnel-init.cmd eduard
+tunnel-doctor.cmd eduard
+tunnel-run.cmd eduard
+```
+
+Em outro terminal, consulte `tunnel-status.cmd eduard`. Quando aparecer `Pronto`, crie o plugin **PC CTRL Eduard** no ChatGPT usando o mesmo ID. Repita com `maria` para **PC Controller Maria**. Use uma janela de terminal por perfil em execução. O código e as dependências vêm da mesma instalação.
+
+Cada perfil novo tem uma porta de saúde escolhida pelo Windows. O YAML fica em `%APPDATA%\tunnel-client\<nome>.yaml`. A URL local do painel fica em `%LOCALAPPDATA%\MCP-ChatGPT\tunnels\<nome>.url` enquanto o comando roda. Use nomes de até 48 caracteres com letras, números e hifens, começando por uma letra ou um número.
+
+Os clones têm sessões, perfis de navegador, capturas, logs e resultados de lote próprios. O estado padrão de um clone fica em `%LOCALAPPDATA%\MCP-ChatGPT\<identidade-da-instância>`. Se você usar `MCP_SETTINGS_PATH`, a configuração personalizada é aplicada ao processo daquele terminal. Caminhos de perfil de navegador e de logs personalizados recebem uma subpasta por clone. Para inventariar os logs de um clone, use `set "MCP_INSTANCE=eduard"` e `npm run logs:dry-run` em um terminal separado.
+
+Em desenvolvimento paralelo por opt-in, use um worktree por frente que edita o mesmo repositório. Os plugins operam com as permissões da mesma conta do Windows.
+
+## Formato do perfil do túnel
 
 O profile fica em:
 
@@ -113,7 +134,7 @@ O profile fica em:
 %APPDATA%\tunnel-client\mcp-chatgpt-full-pc-dev.yaml
 ```
 
-O comando MCP gerado usa caminhos curtos do Windows com `/`, porque o tunnel-client pode interpretar `\` como escape no YAML/comando.
+O inicializador usa o cliente oficial para gravar o YAML. O comando aponta para o Node.js e para `src/app.mjs` com caminhos absolutos, barras `/` e aspas para caminhos com espaços.
 
 Exemplo genérico:
 
@@ -124,7 +145,7 @@ control_plane:
   tunnel_id: "tunnel_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
   api_key: "env:CONTROL_PLANE_API_KEY"
 health:
-  listen_addr: "127.0.0.1:8080"
+  listen_addr: "127.0.0.1:0"
 admin_ui:
   open_browser: false
 log:
@@ -133,7 +154,7 @@ log:
 mcp:
   commands:
     - channel: main
-      command: "C:/PROGRA~1/nodejs/node.exe C:/Users/User/DOCUME~1/MCPCHA~1/src/app.mjs"
+      command: '"C:/Program Files/nodejs/node.exe" "C:/MCP ChatGPT/src/app.mjs" --instance=eduard'
 ```
 
 ## Configuração no ChatGPT
@@ -189,7 +210,7 @@ api_key: "env:CONTROL_PLANE_API_KEY"
 
 ### Nenhuma ferramenta aparece no ChatGPT
 
-- Confirme que `tunnel-run.cmd` está aberto.
+- No terminal, confira a prontidão com `tunnel-status.cmd` ou `tunnel-status.cmd eduard`.
 - Confirme que `doctor.cmd` retorna `toolCount: 71`.
 - Faça Scan Tools / Refresh / recrie o app, conforme a UI permitir.
 - Confirme se o `tunnel_id` do app é o mesmo do profile YAML.
@@ -200,7 +221,7 @@ Geralmente o processo MCP local fechou ao iniciar. Verifique:
 
 - Node.js instalado.
 - Caminho para `src/app.mjs` no YAML.
-- Uso de caminhos curtos e `/` no comando.
+- Aspas nos caminhos com espaços e barras `/` no comando.
 - Resultado de `doctor.cmd`.
 
 ### Erro parecido com `fork/exec C:PROGRA~1nodejsnode.exe`
@@ -213,15 +234,15 @@ command: "C:/PROGRA~1/nodejs/node.exe C:/Users/User/DOCUME~1/MCPCHA~1/src/app.mj
 
 ### Porta 8080 em uso
 
-O profile usa:
+O principal pode ter sido criado em uma versão anterior com porta fixa:
 
 ```yaml
 health:
   listen_addr: "127.0.0.1:8080"
 ```
 
-Troque para uma porta livre ou encerre o processo antigo do tunnel.
+Se outra aplicação já estiver usando 8080, ajuste `listen_addr` para `127.0.0.1:0` no YAML do principal. Os perfis criados na 1.7 já usam essa configuração.
 
 ## Arquivos locais/legados
 
-`PLANEJAMENTO.md` e `checklist.txt` podem existir na pasta local como material de apoio ou rascunho antigo. Para instalar e configurar o MCP 1.6, use `README.md` e este `TUNNEL_SETUP.md`.
+`PLANEJAMENTO.md` e `checklist.txt` podem existir como material local de versões anteriores. A instalação e configuração da versão atual estão em `README.md` e neste guia.

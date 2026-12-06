@@ -1,15 +1,13 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import os from "node:os";
-import { randomUUID, createHash } from "node:crypto";
-import { ROOT_DIR, isInside } from "./paths.mjs";
+import { randomUUID } from "node:crypto";
+import { INSTANCE_ID, LOCAL_DATA_DIR, isInside } from "./paths.mjs";
 import { activity, resolveVault } from "./activities.mjs";
 
-const hash = s => createHash("sha256").update(s).digest("hex").slice(0, 24);
-export const instanceId = hash(os.hostname() + "|" + ROOT_DIR);
+export const instanceId = INSTANCE_ID;
 export const runtimeId = randomUUID();
-export const localLogRoot = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), ".local", "share"), "MCP-ChatGPT", instanceId);
+export const localLogRoot = LOCAL_DATA_DIR;
 const MEMORY_CHARS = 120000;
 export async function executionLocation(config, ids = {}) {
   if (ids.activityId || ids.subactivityId) {
