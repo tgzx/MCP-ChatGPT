@@ -54,77 +54,62 @@ O JSON deve mostrar `ok: true`, `version: 1.7.0` e `toolCount: 71`.
 - Windows.
 - Node.js LTS instalado, com `node` e `npm` no PATH.
 - `tunnel-client.exe` compatível com Windows copiado para a raiz do projeto.
-- Tunnel criado na OpenAI Platform.
-- Runtime API Key / API key de projeto válida.
+- Secure MCP Tunnel criado na [OpenAI Platform](https://platform.openai.com/settings/organization/tunnels) para cada perfil que você quer vincular.
+- Chave de runtime com permissão de uso no túnel escolhido.
 - Conta ChatGPT com acesso à criação/vínculo de app/conector por Tunnel.
 
-Observação sobre plano/conta: este fluxo foi validado com ChatGPT Plus pelo mantenedor do projeto. A disponibilidade pode variar por plano, workspace, permissões administrativas e rollout da OpenAI.
+Confira as permissões e a disponibilidade na sua conta ou workspace. [Guia oficial de servidores MCP no ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
-## Ordem de uso
+## Preparar a instalação
 
-1. Instale as dependências:
+Abra a pasta da versão 1.7 no Explorador do Windows e escolha **Abrir no Terminal**. Os exemplos abaixo usam PowerShell. Em uma instalação nova, rode uma vez:
 
-```bat
-install-deps.cmd
+```powershell
+.\install-deps.cmd
+.\doctor.cmd
 ```
 
-2. Valide o servidor local:
-
-```bat
-doctor.cmd
-```
-
-3. Crie um Secure MCP Tunnel na OpenAI Platform e copie o `tunnel_id`.
-
-4. Gere o profile do tunnel:
-
-```bat
-tunnel-init.cmd
-```
-
-Informe o `tunnel_id` quando solicitado.
-
-5. Valide o profile:
-
-```bat
-tunnel-doctor.cmd
-```
-
-Cole a Runtime API Key quando o terminal pedir. A key é usada como variável de ambiente `CONTROL_PLANE_API_KEY` somente naquele processo.
-
-6. Rode o tunnel:
-
-```bat
-tunnel-run.cmd
-```
-
-Cole a Runtime API Key quando o terminal pedir e deixe a janela aberta enquanto usa o conector no ChatGPT.
-
-7. No ChatGPT Web, crie ou vincule um app/conector usando conexão por Tunnel e informe o mesmo `tunnel_id`.
-
-8. Faça Scan Tools / Refresh / Criar conforme a UI disponível na sua conta.
-
-9. Teste pelo ChatGPT com `list_directory`, `read_file` ou `vault_resolve`.
+Confira `version: 1.7.0` e `toolCount: 71` no resultado. Use essa pasta para todos os perfis.
 
 ## Clones do PC Controller
 
-O PC Controller principal usa o perfil `mcp-chatgpt-full-pc-dev` quando o comando é chamado sem nome. Um perfil principal existente pode continuar sendo usado. O inicializador preserva os arquivos já criados.
+Cada clone combina **nome local**, **ID de túnel** e **nome do plugin no ChatGPT**. O nome local vai depois do comando. Use letras, números e hifens para esse nome.
 
-Crie um Secure MCP Tunnel na OpenAI Platform para cada clone. Na mesma pasta do MCP, configure e valide o clone com seu ID e a chave de runtime correspondente.
+| Nome do plugin | Nome local | Túnel |
+| --- | --- | --- |
+| PC Controller | `mcp-chatgpt-full-pc-dev`, padrão ao omitir o nome | ID do principal |
+| PC CTRL Eduard | `eduard` | ID próprio do Eduard |
+| PC Controller Maria | `maria` | ID próprio da Maria |
 
-```bat
-tunnel-init.cmd eduard
-tunnel-doctor.cmd eduard
-tunnel-run.cmd eduard
+### Cadastrar um clone pela primeira vez
+
+1. Crie o túnel na OpenAI Platform e copie o `tunnel_id`. Se você já criou o túnel do Eduard, use esse mesmo ID.
+2. Na pasta da 1.7, execute `.\tunnel-init.cmd eduard` e informe o ID. O comando grava `%APPDATA%\tunnel-client\eduard.yaml` e preserva perfis existentes. O ID e os caminhos ficam no YAML. A chave de runtime é solicitada no terminal.
+3. Para diagnosticar a configuração, use `.\tunnel-doctor.cmd eduard`. Para abrir o clone, use `.\tunnel-run.cmd eduard`, informe a chave quando solicitada e mantenha essa aba aberta.
+4. Em outra aba na mesma pasta, execute `.\tunnel-status.cmd eduard`. Com `Pronto`, siga [Conectar ao ChatGPT](#conectar-ao-chatgpt) e use o ID copiado no passo 1.
+5. Para cadastrar Maria, use `maria` nos comandos e selecione o ID do túnel da Maria ao criar **PC Controller Maria**.
+
+### Abrir perfis já cadastrados
+
+Abra uma aba de terminal na pasta do MCP para cada perfil que quiser usar. Por exemplo, execute uma linha por aba:
+
+```powershell
+.\tunnel-run.cmd
+.\tunnel-run.cmd eduard
+.\tunnel-run.cmd maria
 ```
 
-Em outro terminal, consulte `tunnel-status.cmd eduard`. Quando aparecer `Pronto`, crie o plugin **PC CTRL Eduard** no ChatGPT usando o mesmo ID. Repita com `maria` para **PC Controller Maria**. Use uma janela de terminal por perfil em execução. O código e as dependências vêm da mesma instalação.
+O comando sem nome abre o principal. Para Eduard ou Maria, execute o arquivo pelo terminal com o nome do perfil. Consulte a prontidão de cada perfil com `tunnel-status.cmd` usando esse mesmo nome. Para encerrar um perfil, pressione `Ctrl+C` na aba dele. Na próxima sessão, use `run` e selecione o plugin já instalado no ChatGPT.
 
-Cada perfil novo tem uma porta de saúde escolhida pelo Windows. O YAML fica em `%APPDATA%\tunnel-client\<nome>.yaml`. A URL local do painel fica em `%LOCALAPPDATA%\MCP-ChatGPT\tunnels\<nome>.url` enquanto o comando roda. Use nomes de até 48 caracteres com letras, números e hifens, começando por uma letra ou um número.
+### Abrir com um atalho do Windows
 
-Os clones têm sessões, perfis de navegador, capturas, logs e resultados de lote próprios. O estado padrão de um clone fica em `%LOCALAPPDATA%\MCP-ChatGPT\<identidade-da-instância>`. Se você usar `MCP_SETTINGS_PATH`, a configuração personalizada é aplicada ao processo daquele terminal. Caminhos de perfil de navegador e de logs personalizados recebem uma subpasta por clone. Para inventariar os logs de um clone, use `set "MCP_INSTANCE=eduard"` e `npm run logs:dry-run` em um terminal separado.
+Se quiser abrir o Eduard com um clique depois do cadastro, crie um atalho do Windows com o destino `cmd.exe /k tunnel-run.cmd eduard`. Nas propriedades do atalho, preencha **Iniciar em** com a pasta da versão 1.7 e dê a ele o nome **PC CTRL Eduard**. Para Maria, use `cmd.exe /k tunnel-run.cmd maria` com a mesma pasta em **Iniciar em**.
 
-Em desenvolvimento paralelo por opt-in, use um worktree por frente que edita o mesmo repositório. Os plugins operam com as permissões da mesma conta do Windows.
+O comando de cada YAML aponta para uma pasta do MCP por caminho absoluto. Se você atualizou a 1.7 na pasta que o perfil já usava, reutilize esse perfil. Para levar o principal a outra pasta, encerre o perfil, faça uma cópia do YAML `mcp-chatgpt-full-pc-dev.yaml` e troque no campo `command` o caminho de `src/app.mjs` pelo caminho da 1.7. Use barras `/` e aspas em caminhos com espaços, como no exemplo abaixo. Preserve o ID do túnel para continuar usando o plugin existente. O `doctor.cmd` valida a pasta aberta. O `tunnel-doctor.cmd <nome>` valida o perfil do túnel.
+
+Cada perfil novo tem uma porta de saúde escolhida pelo Windows. A URL do painel fica em `%LOCALAPPDATA%\MCP-ChatGPT\tunnels\<nome>.url` enquanto o perfil está aberto. O estado padrão do clone fica em `%LOCALAPPDATA%\MCP-ChatGPT\<identidade-da-instância>`. Se você usar `MCP_SETTINGS_PATH`, a configuração personalizada é aplicada ao processo daquele terminal. Caminhos de perfil de navegador e de logs personalizados recebem uma subpasta por clone. Em outro PowerShell, use `$env:MCP_INSTANCE = 'eduard'` e `npm run logs:dry-run` para inventariar os logs do Eduard.
+
+Em desenvolvimento paralelo por opt-in, use um worktree por frente que edita o mesmo repositório. A pasta compartilhada do MCP contém o código do servidor. Cada worktree contém o projeto da frente correspondente. Os plugins operam com as permissões da mesma conta do Windows.
 
 ## Formato do perfil do túnel
 
@@ -157,28 +142,17 @@ mcp:
       command: '"C:/Program Files/nodejs/node.exe" "C:/MCP ChatGPT/src/app.mjs" --instance=eduard'
 ```
 
-## Configuração no ChatGPT
+## Conectar ao ChatGPT
 
-O nome dos menus pode variar, mas o fluxo esperado é:
+1. Com o perfil pronto, abra **Plugins** no ChatGPT Web, clique em **+** e escolha **Adicionar servidor MCP personalizado**.
+2. Dê ao plugin o nome **PC CTRL Eduard**. Em **Conexão**, selecione **Túnel** e informe o mesmo ID cadastrado no perfil `eduard`.
+3. Na configuração padrão deste MCP, selecione **Sem autenticação** no campo de autenticação do servidor. A chave de runtime já é usada pelo cliente no PC para conectar ao serviço do túnel.
+4. Revise a tela, clique em **Criar como plugin** e instale o plugin. Se o workspace usa a interface legada, a criação fica na área **Apps**. [Passo a passo oficial do ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
-```txt
-Settings
-→ Apps / Connectors
-→ Create / Criar app ou Custom connector
-→ Conexão: Tunnel
-→ Informar o tunnel_id
-→ Autenticação do app: sem autenticação, se o acesso estiver protegido pelo tunnel/local machine
-→ Marcar ciência do risco, se a UI pedir
-→ Scan Tools / Criar
-```
+## Usar o clone em um chat ou Workspace Agent
 
-Depois de criar/vincular, abra um chat novo, selecione o app/conector ou mencione o conector no prompt e teste uma ferramenta.
-
-Exemplo:
-
-```txt
-Use o PC Controller para listar a pasta C:\Users\SEU_USUARIO\Documents\MCP ChatGPT.
-```
+- **Chat.** Abra um chat novo, digite `@` e selecione **PC CTRL Eduard** na lista. Faça um teste de leitura pedindo a listagem de uma pasta de teste. Em outro chat, selecione **PC Controller Maria** para a outra frente. Se precisar do plugin em uma mensagem seguinte, selecione-o nela também.
+- **Workspace Agent.** Se **Agents** estiver disponível no seu workspace, abra o agente no construtor e use **Browse apps** para conectar o MCP do Eduard. Defina nas instruções o objetivo e o worktree daquele agente. Use **Preview** para testar uma leitura. O agente usa o túnel do clone selecionado. [Guia oficial do Workspace Agent](https://help.openai.com/en/articles/20001143-chatgpt-workspace-agents-for-enterprise-and-business)
 
 ## Atualização de ferramentas
 
@@ -210,10 +184,10 @@ api_key: "env:CONTROL_PLANE_API_KEY"
 
 ### Nenhuma ferramenta aparece no ChatGPT
 
-- No terminal, confira a prontidão com `tunnel-status.cmd` ou `tunnel-status.cmd eduard`.
-- Confirme que `doctor.cmd` retorna `toolCount: 71`.
-- Faça Scan Tools / Refresh / recrie o app, conforme a UI permitir.
-- Confirme se o `tunnel_id` do app é o mesmo do profile YAML.
+- Ao criar **PC CTRL Eduard**, confira primeiro `.\tunnel-status.cmd eduard`. Se o perfil estiver parado ou indisponível, veja a saída de `.\tunnel-run.cmd eduard` e valide a configuração com `.\tunnel-doctor.cmd eduard`.
+- Se o status mostrar `Pronto`, confira se o `tunnel_id` do plugin é o mesmo do perfil `eduard.yaml` e se o túnel está disponível no workspace atual.
+- Se o formulário mostrar limite de solicitações durante o cadastro e o perfil já estiver pronto, aguarde um momento antes de tentar novamente.
+- Use a atualização de ferramentas do plugin se o catálogo mudou. O `doctor.cmd` mostra as 71 ferramentas que a instalação local oferece.
 
 ### Erro `write |1: file already closed`
 

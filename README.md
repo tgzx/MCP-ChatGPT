@@ -6,9 +6,21 @@ Servidor MCP local para ampliar a capacidade operacional de agentes de IA no Win
 
 O princípio do projeto é o básico que funciona: dar à IA acesso às ferramentas e informações necessárias, sem tentar substituir seu raciocínio por automações rígidas. O servidor roda localmente; o túnel é a ponte de acesso, não uma implantação do MCP na nuvem.
 
-## MCP 1.7 — perfis do PC Controller
+## MCP 1.7 — início rápido dos clones
 
-O PC Controller principal usa o perfil padrão. Cada clone, como **PC CTRL Eduard** ou **PC Controller Maria**, usa um nome, um Secure MCP Tunnel e um plugin próprios, apontando para a mesma pasta do MCP. Cada clone tem processo, perfis de navegador, capturas, logs e resultados de lote próprios. Veja o [guia de perfis](TUNNEL_SETUP.md#clones-do-pc-controller).
+Use **a mesma pasta do MCP e os mesmos arquivos `.cmd`**. O argumento escolhe o perfil. O PC Controller principal usa o perfil padrão quando o argumento é omitido.
+
+| Plugin no ChatGPT | Perfil no terminal | Como abrir depois do cadastro |
+| --- | --- | --- |
+| PC Controller | `mcp-chatgpt-full-pc-dev` | `.\tunnel-run.cmd` |
+| PC CTRL Eduard | `eduard` | `.\tunnel-run.cmd eduard` |
+| PC Controller Maria | `maria` | `.\tunnel-run.cmd maria` |
+
+**Primeira vez com Eduard.** Crie um Secure MCP Tunnel na OpenAI Platform. Abra o Terminal do Windows na pasta da 1.7 e execute `.\tunnel-init.cmd eduard`. Informe o ID do túnel quando solicitado. Depois execute `.\tunnel-run.cmd eduard` e informe a chave de runtime no terminal. Em outra aba, `.\tunnel-status.cmd eduard` deve mostrar `Pronto`. Aí crie e instale **PC CTRL Eduard** no ChatGPT Web com o mesmo ID.
+
+**Próximos usos.** Abra um terminal por perfil e execute o comando da tabela. Cada clone tem sessões, navegador, capturas, logs e resultados de lote próprios. Para adicionar Maria, repita o cadastro com `maria` e outro túnel.
+
+O [guia de configuração](TUNNEL_SETUP.md#clones-do-pc-controller) mostra o passo a passo, como usar o clone em um [chat ou Workspace Agent](TUNNEL_SETUP.md#usar-o-clone-em-um-chat-ou-workspace-agent) e o que conferir se o plugin não descobrir as ferramentas.
 
 ## MCP 1.6 — contratos preservados
 
@@ -396,22 +408,9 @@ Resultado esperado no log:
 🟢 tunnel-client started
 ```
 
-### 10. Criar ou vincular o app/conector no ChatGPT
+### 10. Criar ou vincular o plugin no ChatGPT
 
-No ChatGPT Web, use a área de Apps/Connectors disponível na sua conta. O caminho pode variar conforme idioma, plano e rollout, mas o fluxo esperado é:
-
-```txt
-Settings
-→ Apps / Connectors
-→ Create / Criar app ou Custom connector
-→ Conexão: Tunnel
-→ Informar o mesmo tunnel_id criado na OpenAI Platform
-→ Autenticação do app: sem autenticação, quando o acesso já estiver protegido pelo tunnel/local machine
-→ Marcar ciência do risco quando a UI pedir
-→ Scan Tools / Criar
-```
-
-O ChatGPT deve descobrir 71 ferramentas, incluindo `execute_batch`, `vault_append_record` e `evidence_record`. A ferramenta `read_file` anuncia `readMode` e `returnFormat`.
+Com o perfil pronto, siga [Conectar ao ChatGPT](TUNNEL_SETUP.md#conectar-ao-chatgpt) e informe o mesmo ID do túnel. A instalação da 1.7 anuncia 71 ferramentas. O conjunto disponível no ChatGPT depende das permissões do plugin e do workspace.
 
 Quando alterar ferramentas depois, reinicie o servidor/tunnel e use o recurso de Scan Tools / Refresh / recriar app conforme a UI permitir. Algumas contas/workspaces podem manter um snapshot das actions aprovadas, então novas ferramentas ou mudanças de schema podem não aparecer até nova revisão/atualização do app/conector.
 
