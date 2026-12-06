@@ -9,22 +9,26 @@ const CURSOR_SCRIPT = `
       cursor = document.createElement("div");
       cursor.id = "__mcp_visual_cursor";
       cursor.setAttribute("aria-hidden", "true");
+      // Um unico ponteiro: seta azul classica com borda escura e reflexo claro.
+      // Nao combinar com overlays circulares/vermelhos injetados por scripts.
+      cursor.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="34" viewBox="0 0 28 34" aria-hidden="true"><path d="M2.4 2.3V26.1L8.6 20.2L13.5 30.1L18.4 27.9L13.2 18L23.8 17Z" fill="#1687FF" stroke="#113A61" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 7V19.9L8.9 16.5" fill="none" stroke="#DDF2FF" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       Object.assign(cursor.style, {
         position: "fixed",
         left: "0px",
         top: "0px",
-        width: "22px",
-        height: "22px",
-        border: "1px solid #111827",
-        background: "#38bdf8",
-        clipPath: "polygon(0 0, 20px 8px, 8px 20px)",
-        boxShadow: "0 0 0 2px rgba(56, 189, 248, 0.18), 0 8px 22px rgba(15, 23, 42, 0.35)",
-        transform: "scale(1)",
-        transformOrigin: "0 0",
-        transition: "left 140ms ease, top 140ms ease, opacity 100ms ease, transform 100ms ease",
+        width: "28px",
+        height: "34px",
+        border: "none",
+        background: "transparent",
+        clipPath: "none",
+        boxShadow: "none",
+        filter: "drop-shadow(0px 2px 2px rgba(10, 25, 45, 0.5))",
+        transform: "translate(-100px, -100px)",
+        transformOrigin: "2px 2px",
+        transition: "left 95ms ease, top 95ms ease, opacity 100ms ease",
         zIndex: "2147483647",
         pointerEvents: "none",
-        opacity: "0.92"
+        opacity: "1"
       });
       document.documentElement.appendChild(cursor);
     }
