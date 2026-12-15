@@ -1,4 +1,6 @@
-# Secure MCP Tunnel — configuração do MCP 1.7
+# Secure MCP Tunnel — configuração do MCP 1.8
+
+Os perfis criados na 1.7 continuam disponíveis. A 1.8 acrescenta `tunnel-supervise.cmd` para iniciar um perfil com recuperação local. Consulte [operação e rollback](docs/tunnel-recovery.md).
 
 Este arquivo é o guia focado no Secure MCP Tunnel. Para instalação completa do projeto, use primeiro o `README.md`.
 
@@ -12,12 +14,12 @@ ChatGPT
 → Secure MCP Tunnel
 → tunnel-client.exe rodando no PC
 → servidor MCP local em Node.js via stdio
-→ 71 ferramentas do MCP 1.7
+→ 71 ferramentas do MCP 1.8
 ```
 
-## Ferramentas da versão 1.7
+## Ferramentas da versão 1.8
 
-O servidor MCP local em Node.js via stdio, versão `1.7.0`, expõe 71 ferramentas.
+O servidor MCP local em Node.js via stdio, versão `1.8.0`, expõe 71 ferramentas.
 
 - terminal/processos;
 - arquivos e pastas;
@@ -36,7 +38,7 @@ Valide a contagem com:
 doctor.cmd
 ```
 
-O JSON deve mostrar `ok: true`, `version: 1.7.0` e `toolCount: 71`.
+O JSON deve mostrar `ok: true`, `version: 1.8.0` e `toolCount: 71`.
 
 ## Arquivos principais
 
@@ -46,6 +48,7 @@ O JSON deve mostrar `ok: true`, `version: 1.7.0` e `toolCount: 71`.
 - `tunnel-init.cmd`: gera o profile local do tunnel-client.
 - `tunnel-doctor.cmd`: valida o profile do tunnel-client usando a API key informada no terminal.
 - `tunnel-run.cmd`: mantém o tunnel rodando para o ChatGPT usar.
+- `tunnel-supervise.cmd`: inicia um perfil com supervisor local e recuperação limitada da sessão.
 - `tunnel-status.cmd` consulta a prontidão do perfil e mostra o endereço local do painel.
 - `tunnel-menu.cmd` abre o assistente PowerShell para cadastrar, abrir e consultar os perfis.
 - `README.md`: guia principal de instalação e troubleshooting.
@@ -70,7 +73,7 @@ Abra a pasta da versão 1.7 no Explorador do Windows e escolha **Abrir no Termin
 .\doctor.cmd
 ```
 
-Confira `version: 1.7.0` e `toolCount: 71` no resultado. Use essa pasta para todos os perfis.
+Confira `version: 1.8.0` e `toolCount: 71` no resultado. Use essa pasta para todos os perfis.
 
 ## Clones do PC Controller
 

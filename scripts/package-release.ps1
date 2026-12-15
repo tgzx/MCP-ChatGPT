@@ -2,7 +2,7 @@ param([switch]$Create,[string]$OutputPath)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 # A source package is assembled from an explicit allowlist, not from the local runtime folder.
-$manifest=@('package.json','package-lock.json','README.md','TUNNEL_SETUP.md','.gitignore','doctor.cmd','install-deps.cmd','run-mcp.cmd','tunnel-doctor.cmd','tunnel-init.cmd','tunnel-run.cmd')
+$manifest=@('package.json','package-lock.json','README.md','TUNNEL_SETUP.md','.gitignore','doctor.cmd','install-deps.cmd','run-mcp.cmd','tunnel-doctor.cmd','tunnel-init.cmd','tunnel-menu.cmd','tunnel-run.cmd','tunnel-status.cmd','tunnel-supervise.cmd')
 function Get-SafeSourceFiles([string]$dir){
     $entry=Get-Item -LiteralPath $dir -Force
     if($entry.Attributes -band [IO.FileAttributes]::ReparsePoint){throw "Link em diretorio fonte: $dir"}

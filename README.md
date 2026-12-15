@@ -2,7 +2,9 @@
 
 Servidor MCP local para ampliar a capacidade operacional de agentes de IA no Windows. O ChatGPT, por meio do PC Controller, pode consultar arquivos, executar comandos, controlar sessões dedicadas de navegador, investigar projetos e trabalhar com memória externa em Vault e cadernos de atividade.
 
-**Branch `mcp-1.7` — versão `1.7.0` com 71 ferramentas e perfis de túnel independentes para a mesma instalação.**
+**Branch `mcp-1.8` — versão `1.8.0` com 71 ferramentas, perfis independentes e recuperação supervisionada do túnel no Windows.**
+
+O operador inicia um perfil com `tunnel-supervise.cmd <perfil>`. A recuperação supervisiona somente essa sessão e usa a credencial de runtime no terminal. Consulte [operação, diagnóstico e rollback](docs/tunnel-recovery.md).
 
 O princípio do projeto é o básico que funciona: dar à IA acesso às ferramentas e informações necessárias, sem tentar substituir seu raciocínio por automações rígidas. O servidor roda localmente; o túnel é a ponte de acesso, não uma implantação do MCP na nuvem.
 
@@ -167,6 +169,7 @@ A branch `mcp-1.1` adicionou as ferramentas semânticas de cadernos, arquivos/en
 - `npm run doctor`: versão, configuração e lista completa das 71 ferramentas.
 - `npm run test:1.6`: regressão de Batch, integridade, buscas, streaming, consolidação, catálogo e fidelidade textual.
 - `npm run test:1.7` valida o isolamento entre instâncias stdio e a criação de perfis no Windows com o cliente instalado.
+- `npm run test:1.8` valida o supervisor com o cliente de túnel instalado e um plano de controle de teste em loopback.
 - `npm run test:1.5`: regressão de leitura, terminal, logs, processos, navegador e auditoria com dados fictícios.
 
 ## Fonte de verdade da documentação
@@ -266,7 +269,7 @@ Depois valide:
 doctor.cmd
 ```
 
-O JSON deve mostrar `ok: true`, `version: 1.7.0` e `toolCount: 71`.
+Na versão 1.8, o JSON deve mostrar `ok: true`, `version: 1.8.0` e `toolCount: 71`.
 
 ## Instalação a partir de ZIP em outro computador
 

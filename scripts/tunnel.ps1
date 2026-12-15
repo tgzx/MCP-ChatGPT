@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('init', 'doctor', 'run', 'status')]
+    [ValidateSet('init', 'doctor', 'run', 'status', 'supervise')]
     [string]$Action,
 
     [Parameter(Position = 1)]
@@ -111,15 +111,28 @@ try {
 
     $previousKey = [Environment]::GetEnvironmentVariable('CONTROL_PLANE_API_KEY', 'Process')
     $runLock = $null
+    $ownsHealthFile = $false
     try {
-        if ($Action -eq 'run') {
+        if ($Action -in @('run', 'supervise')) {
             [IO.Directory]::CreateDirectory($stateDir) | Out-Null
             try {
                 $runLock = [IO.File]::Open($lockFile, 'OpenOrCreate', 'ReadWrite', 'None')
             } catch [IO.IOException] {
                 throw "Este Tunnel ID ja esta em uso neste PC ou o arquivo de controle esta inacessivel."
             }
+            if ($Action -eq 'supervise') {
+                # A surviving client may outlive a launcher that was terminated externally.
+                # Refuse a second copy even if the former launcher released its lock.
+                $running = Get-CimInstance Win32_Process -Filter "Name = 'tunnel-client.exe'"
+                foreach ($process in $running) {
+                    if (-not $process.CommandLine -or $process.CommandLine -like "*$profileTunnelId*" -or
+                            $process.CommandLine -like "*$ProfileName.yaml*") {
+                        throw 'Existe um cliente possivelmente associado a este perfil. Encerre a sessão anterior antes de supervisionar.'
+                    }
+                }
+            }
             [IO.File]::Delete($healthFile)
+            $ownsHealthFile = $true
         }
         if (-not $previousKey) {
             $runtimeKey = Read-RuntimeKey
@@ -130,6 +143,9 @@ try {
 
         if ($Action -eq 'doctor') {
             & $client doctor --profile-file $profileFile --control-plane.tunnel-id $profileTunnelId --explain
+        } elseif ($Action -eq 'supervise') {
+            $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+            & $node (Join-Path $PSScriptRoot 'tunnel-supervise.mjs') $ProfileName $profileFile $profileTunnelId $healthFile $PID
         } else {
             & $client run --profile-file $profileFile --control-plane.tunnel-id $profileTunnelId --health.url-file $healthFile
         }
@@ -138,7 +154,7 @@ try {
         [Environment]::SetEnvironmentVariable('CONTROL_PLANE_API_KEY', $previousKey, 'Process')
         if ($runLock) {
             try {
-                [IO.File]::Delete($healthFile)
+                if ($ownsHealthFile) { [IO.File]::Delete($healthFile) }
             } finally {
                 $runLock.Dispose()
             }

@@ -14,6 +14,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 const exec = promisify(execFile);
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const app = path.join(repo, "src", "app.mjs");
+const { version } = JSON.parse(await fs.readFile(path.join(repo, "package.json"), "utf8"));
 const responseBody = result => JSON.parse(result.content[0].text);
 
 test("named stdio instances overlap, isolate state, and reconnect independently", async t => {
@@ -57,7 +58,7 @@ test("named stdio instances overlap, isolate state, and reconnect independently"
   assert.equal(mainInfo.screenshotDir, path.join(repo, "screenshots"));
   for (const info of [eduardInfo, mariaInfo]) {
     assert.equal(info.toolCount, 71);
-    assert.equal(info.version, "1.7.0");
+    assert.equal(info.version, version);
     assert.equal(info.config.browserSecurity.profileRoot, path.join(profiles, "mcp-instances", info.instanceName));
     assert.equal(info.config.logs.root, path.join(logs, "mcp-instances", info.instanceName));
   }
