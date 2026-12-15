@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -141,7 +141,7 @@ test('official Windows client and real MCP recover from a killed stdio child and
     }
   });
 
-test('Windows supervisor shares the per-tunnel lock with the normal launcher',
+test('Windows normal launcher respects the existing per-tunnel lock',
   { skip: process.platform !== 'win32' }, t => {
     const dir = fixture(t);
     const profiles = join(dir, 'tunnel-client');
@@ -154,11 +154,99 @@ $tunnels = Join-Path $env:LOCALAPPDATA 'MCP-ChatGPT/tunnels'
 [IO.Directory]::CreateDirectory($tunnels) | Out-Null
 $lock = [IO.File]::Open((Join-Path $tunnels '${tunnelId}.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
 try {
-  & (Join-Path $repo 'scripts/tunnel.ps1') supervise qa-locked
+  & (Join-Path $repo 'scripts/tunnel.ps1') run qa-locked
   exit $LASTEXITCODE
 } finally { $lock.Dispose() }
 `);
     assert.throws(() => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', harness, repo], {
       env: { ...process.env, APPDATA: dir, LOCALAPPDATA: dir }, stdio: 'pipe', timeout: 7000,
     }), error => error.status === 1 && /Tunnel ID ja esta em uso/.test(error.stderr.toString()));
+  });
+
+test('normal Windows launcher recovers the default profile and a named profile independently',
+  { skip: process.platform !== 'win32', timeout: 45000 }, async t => {
+    const dir = fixture(t);
+    const profilesDir = join(dir, 'roaming', 'tunnel-client');
+    const localDir = join(dir, 'local');
+    const stateDir = join(localDir, 'MCP-ChatGPT', 'tunnels');
+    const profiles = ['mcp-chatgpt-full-pc-dev', 'qa-clone'];
+    const env = {
+      ...process.env, APPDATA: join(dir, 'roaming'), LOCALAPPDATA: localDir,
+      CONTROL_PLANE_API_KEY: 'fixture-launcher-key',
+    };
+    let pollStatus = 204;
+    const server = createServer((req, res) => {
+      req.resume();
+      setTimeout(() => { res.writeHead(pollStatus).end(); }, 100).unref();
+    }).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const controlUrl = `http://127.0.0.1:${server.address().port}`;
+    const launchers = [];
+    const launcherErrors = new Map();
+
+    function events(profile) {
+      const path = join(stateDir, 'recovery', profile, 'supervisor.jsonl');
+      try {
+        return readFileSync(path, 'utf8').trim().split('\n').map(JSON.parse);
+      } catch { return []; }
+    }
+
+    function verified(profile, formerPid) {
+      return events(profile).find(event => event.event === 'LOCAL_VERIFIED' && event.pid !== formerPid);
+    }
+
+    try {
+      const configs = new Map();
+      for (const [index, profile] of profiles.entries()) {
+        const args = index === 0 ? [] : [profile];
+        const id = 'tunnel_' + String(index + 4).repeat(32);
+        execFileSync('cmd.exe', ['/d', '/c', 'tunnel-init.cmd', ...args, '-TunnelId', id],
+          { cwd: repo, env, windowsHide: true, timeout: 7000 });
+        const profileFile = join(profilesDir, profile + '.yaml');
+        const config = readFileSync(profileFile, 'utf8').replace('https://api.openai.com', controlUrl);
+        assert.ok(config.includes(controlUrl));
+        writeFileSync(profileFile, config);
+        configs.set(profileFile, config);
+        const child = spawn('cmd.exe', ['/d', '/c', 'tunnel-run.cmd', ...args],
+          { cwd: repo, env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+        launchers.push(child);
+        child.stderr.setEncoding('utf8').on('data', chunk => {
+          launcherErrors.set(profile, ((launcherErrors.get(profile) ?? '') + chunk).slice(-1500));
+        });
+        child.on('error', error => t.diagnostic(error.message));
+      }
+
+      const [main, clone] = await Promise.all(profiles.map(profile => until(() => verified(profile))));
+      assert.notEqual(main.pid, clone.pid);
+      assert.notEqual(main.mcpPid, clone.mcpPid);
+      process.kill(main.mcpPid);
+      const nextMain = await until(() => verified(profiles[0], main.pid));
+      assert.notEqual(nextMain.mcpPid, main.mcpPid);
+      assert.equal(events(profiles[1]).filter(event => event.event === 'tunnel-start').length, 1);
+
+      process.kill(clone.pid);
+      const nextClone = await until(() => verified(profiles[1], clone.pid));
+      assert.notEqual(nextClone.mcpPid, clone.mcpPid);
+      assert.equal(events(profiles[0]).filter(event => event.event === 'tunnel-start').length, 2);
+      for (const [file, config] of configs) assert.equal(readFileSync(file, 'utf8'), config);
+
+      pollStatus = 401;
+      await until(() => launchers.every(child => child.exitCode === 1));
+      for (const profile of profiles) assert.ok(events(profile).some(event => event.event === 'ACCESS_DENIED'));
+    } catch (error) {
+      for (const profile of profiles) {
+        t.diagnostic(`${profile}: ${events(profile).map(event => event.event).join(', ')} ${launcherErrors.get(profile) ?? ''}`);
+      }
+      throw error;
+    } finally {
+      for (const child of launchers) {
+        if (child.exitCode !== null || !child.pid) continue;
+        try {
+          execFileSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'],
+            { windowsHide: true, stdio: 'ignore', timeout: 4000 });
+        } catch {}
+      }
+      server.close();
+      server.closeAllConnections();
+    }
   });

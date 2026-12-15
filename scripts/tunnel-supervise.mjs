@@ -94,9 +94,9 @@ export async function supervise({ profile, profileFile, tunnelId, healthFile, pa
     const stateFile = join(workDir, session + '.json');
     const readState = () => JSON.parse(read(stateFile) ?? 'null');
     rmSync(healthFile, { force: true });
-    const instance = profile === 'mcp-chatgpt-full-pc-dev' ? '' : profile;
+    const instanceArg = profile === 'mcp-chatgpt-full-pc-dev' ? '' : ` ${profile}`;
     // Native client receives the existing authorized profile and credential source.
-    const command = `command="${process.execPath.replaceAll('\\', '/')}" "${bridge.replaceAll('\\', '/')}" ${instance},channel=main`;
+    const command = `command="${process.execPath.replaceAll('\\', '/')}" "${bridge.replaceAll('\\', '/')}"${instanceArg},channel=main`;
     const child = spawn(client, [...extraArgs, 'run', '--profile-file', profileFile,
       '--control-plane.tunnel-id', tunnelId, '--health.url-file', healthFile,
       '--health.listen-addr', '127.0.0.1:0', '--open-web-ui=false', '--allow-remote-ui=false',

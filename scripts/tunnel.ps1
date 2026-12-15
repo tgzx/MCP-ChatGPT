@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('init', 'doctor', 'run', 'status', 'supervise')]
+    [ValidateSet('init', 'doctor', 'run', 'status')]
     [string]$Action,
 
     [Parameter(Position = 1)]
@@ -93,7 +93,7 @@ try {
         try {
             $inactiveLock = [IO.File]::Open($lockFile, 'Open', 'ReadWrite', 'None')
         } catch [IO.IOException] {
-            # The running launcher holds the lock for the lifetime of tunnel-client.
+            # The launcher holds the lock across automatic tunnel restarts.
         }
         if ($inactiveLock) {
             $inactiveLock.Dispose()
@@ -113,22 +113,21 @@ try {
     $runLock = $null
     $ownsHealthFile = $false
     try {
-        if ($Action -in @('run', 'supervise')) {
+        if ($Action -eq 'run') {
             [IO.Directory]::CreateDirectory($stateDir) | Out-Null
             try {
                 $runLock = [IO.File]::Open($lockFile, 'OpenOrCreate', 'ReadWrite', 'None')
             } catch [IO.IOException] {
                 throw "Este Tunnel ID ja esta em uso neste PC ou o arquivo de controle esta inacessivel."
             }
-            if ($Action -eq 'supervise') {
-                # A surviving client may outlive a launcher that was terminated externally.
-                # Refuse a second copy even if the former launcher released its lock.
-                $running = Get-CimInstance Win32_Process -Filter "Name = 'tunnel-client.exe'"
-                foreach ($process in $running) {
-                    if (-not $process.CommandLine -or $process.CommandLine -like "*$profileTunnelId*" -or
-                            $process.CommandLine -like "*$ProfileName.yaml*") {
-                        throw 'Existe um cliente possivelmente associado a este perfil. Encerre a sessão anterior antes de supervisionar.'
-                    }
+            # A client can outlive a launcher that was terminated externally.
+            $profilePathPattern = [regex]::Escape($profileFile.Replace('\', '/')).Replace('/', '[\\/]')
+            $profileArgument = '(?:^|[\s"=])' + $profilePathPattern + '(?=[\s"]|$)'
+            $running = Get-CimInstance Win32_Process -Filter "Name = 'tunnel-client.exe'"
+            foreach ($process in $running) {
+                if (-not $process.CommandLine -or $process.CommandLine -like "*$profileTunnelId*" -or
+                        $process.CommandLine -match $profileArgument) {
+                    throw 'Existe um cliente possivelmente associado a este perfil. Encerre a sessao anterior antes de abrir o perfil.'
                 }
             }
             [IO.File]::Delete($healthFile)
@@ -143,11 +142,9 @@ try {
 
         if ($Action -eq 'doctor') {
             & $client doctor --profile-file $profileFile --control-plane.tunnel-id $profileTunnelId --explain
-        } elseif ($Action -eq 'supervise') {
+        } else {
             $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
             & $node (Join-Path $PSScriptRoot 'tunnel-supervise.mjs') $ProfileName $profileFile $profileTunnelId $healthFile $PID
-        } else {
-            & $client run --profile-file $profileFile --control-plane.tunnel-id $profileTunnelId --health.url-file $healthFile
         }
         $clientExit = $LASTEXITCODE
     } finally {

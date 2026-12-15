@@ -1,6 +1,6 @@
 # Secure MCP Tunnel — configuração do MCP 1.8
 
-Os perfis criados na 1.7 continuam disponíveis. A 1.8 acrescenta `tunnel-supervise.cmd` para iniciar um perfil com recuperação local. Consulte [operação e rollback](docs/tunnel-recovery.md).
+Reutilize os perfis existentes. A recuperação local começa automaticamente ao abrir qualquer perfil pelo menu ou por `tunnel-run.cmd`. Consulte [operação e rollback](docs/tunnel-recovery.md).
 
 Este arquivo é o guia focado no Secure MCP Tunnel. Para instalação completa do projeto, use primeiro o `README.md`.
 
@@ -19,7 +19,7 @@ ChatGPT
 
 ## Ferramentas da versão 1.8
 
-O servidor MCP local em Node.js via stdio, versão `1.8.0`, expõe 71 ferramentas.
+O servidor MCP local em Node.js via stdio, versão `1.8.1`, expõe 71 ferramentas.
 
 - terminal/processos;
 - arquivos e pastas;
@@ -38,7 +38,7 @@ Valide a contagem com:
 doctor.cmd
 ```
 
-O JSON deve mostrar `ok: true`, `version: 1.8.0` e `toolCount: 71`.
+O JSON deve mostrar `ok: true`, `version: 1.8.1` e `toolCount: 71`.
 
 ## Arquivos principais
 
@@ -47,8 +47,7 @@ O JSON deve mostrar `ok: true`, `version: 1.8.0` e `toolCount: 71`.
 - `run-mcp.cmd`: sobe o servidor MCP local via stdio; normalmente é chamado pelo tunnel.
 - `tunnel-init.cmd`: gera o profile local do tunnel-client.
 - `tunnel-doctor.cmd`: valida o profile do tunnel-client usando a API key informada no terminal.
-- `tunnel-run.cmd`: mantém o tunnel rodando para o ChatGPT usar.
-- `tunnel-supervise.cmd`: inicia um perfil com supervisor local e recuperação limitada da sessão.
+- `tunnel-run.cmd`: abre o perfil e recupera automaticamente falhas da sessão.
 - `tunnel-status.cmd` consulta a prontidão do perfil e mostra o endereço local do painel.
 - `tunnel-menu.cmd` abre o assistente PowerShell para cadastrar, abrir e consultar os perfis.
 - `README.md`: guia principal de instalação e troubleshooting.
@@ -66,14 +65,14 @@ Confira as permissões e a disponibilidade na sua conta ou workspace. [Guia ofic
 
 ## Preparar a instalação
 
-Abra a pasta da versão 1.7 no Explorador do Windows e escolha **Abrir no Terminal**. Os exemplos abaixo usam PowerShell. Em uma instalação nova, rode uma vez:
+Abra a pasta da versão 1.8 no Explorador do Windows e escolha **Abrir no Terminal**. Os exemplos abaixo usam PowerShell. Em uma instalação nova, rode uma vez:
 
 ```powershell
 .\install-deps.cmd
 .\doctor.cmd
 ```
 
-Confira `version: 1.8.0` e `toolCount: 71` no resultado. Use essa pasta para todos os perfis.
+Confira `version: 1.8.1` e `toolCount: 71` no resultado. Use essa pasta para todos os perfis.
 
 ## Clones do PC Controller
 
@@ -87,7 +86,7 @@ Cada clone combina **nome local**, **ID de túnel** e **nome do plugin no ChatGP
 
 ### Usar o menu PowerShell
 
-Abra **`tunnel-menu.cmd`** com dois cliques na pasta da 1.7.
+Abra **`tunnel-menu.cmd`** com dois cliques na pasta da 1.8.
 
 1. Selecione **1. Cadastrar um clone**. Digite um nome curto, como `eduard`, e cole o ID criado na OpenAI Platform. Se o perfil já existe, escolha a opção 2.
 2. Selecione **2. Abrir um perfil** e escolha o número do Eduard. Uma janela separada mostra a saída do túnel e recebe a chave de runtime quando solicitada. Mantenha essa janela aberta enquanto usar o plugin.
@@ -98,7 +97,7 @@ Nos próximos usos, escolha o perfil já cadastrado pela opção 2. Para consult
 ### Cadastrar pelo terminal
 
 1. Crie o túnel na OpenAI Platform e copie o `tunnel_id`. Se você já criou o túnel do Eduard, use esse mesmo ID.
-2. Na pasta da 1.7, execute `.\tunnel-init.cmd eduard` e informe o ID. O comando grava `%APPDATA%\tunnel-client\eduard.yaml` e preserva perfis existentes. O ID e os caminhos ficam no YAML. A chave de runtime é solicitada no terminal.
+2. Na pasta da 1.8, execute `.\tunnel-init.cmd eduard` e informe o ID. O comando grava `%APPDATA%\tunnel-client\eduard.yaml` e preserva perfis existentes. O ID e os caminhos ficam no YAML. A chave de runtime é solicitada no terminal.
 3. Para diagnosticar a configuração, use `.\tunnel-doctor.cmd eduard`. Para abrir o clone, use `.\tunnel-run.cmd eduard`, informe a chave quando solicitada e mantenha essa aba aberta.
 4. Em outra aba na mesma pasta, execute `.\tunnel-status.cmd eduard`. Com `Pronto`, siga [Conectar ao ChatGPT](#conectar-ao-chatgpt) e use o ID copiado no passo 1.
 5. Para cadastrar Maria, use `maria` nos comandos e selecione o ID do túnel da Maria ao criar **PC Controller Maria**.
@@ -117,9 +116,9 @@ O comando sem nome abre o principal. Para Eduard ou Maria, execute o arquivo pel
 
 ### Abrir com um atalho do Windows
 
-Se quiser abrir o Eduard com um clique depois do cadastro, crie um atalho do Windows com o destino `cmd.exe /k tunnel-run.cmd eduard`. Nas propriedades do atalho, preencha **Iniciar em** com a pasta da versão 1.7 e dê a ele o nome **PC CTRL Eduard**. Para Maria, use `cmd.exe /k tunnel-run.cmd maria` com a mesma pasta em **Iniciar em**.
+Se quiser abrir o Eduard com um clique depois do cadastro, crie um atalho do Windows com o destino `cmd.exe /k tunnel-run.cmd eduard`. Nas propriedades do atalho, preencha **Iniciar em** com a pasta da versão 1.8 e dê a ele o nome **PC CTRL Eduard**. Para Maria, use `cmd.exe /k tunnel-run.cmd maria` com a mesma pasta em **Iniciar em**.
 
-O comando de cada YAML aponta para uma pasta do MCP por caminho absoluto. Se você atualizou a 1.7 na pasta que o perfil já usava, reutilize esse perfil. Para levar o principal a outra pasta, encerre o perfil, faça uma cópia do YAML `mcp-chatgpt-full-pc-dev.yaml` e troque no campo `command` o caminho de `src/app.mjs` pelo caminho da 1.7. Use barras `/` e aspas em caminhos com espaços, como no exemplo abaixo. Preserve o ID do túnel para continuar usando o plugin existente. O `doctor.cmd` valida a pasta aberta. O `tunnel-doctor.cmd <nome>` valida o perfil do túnel.
+Ao trocar de instalação, encerre a janela antiga do perfil e abra o mesmo perfil a partir da nova pasta. O launcher usa o servidor MCP da pasta em que foi instalado. Reutilize o YAML e o ID do túnel para manter o vínculo com o plugin. O `doctor.cmd` valida o MCP local e `tunnel-doctor.cmd <nome>` valida o perfil do túnel.
 
 Cada perfil novo tem uma porta de saúde escolhida pelo Windows. A URL do painel fica em `%LOCALAPPDATA%\MCP-ChatGPT\tunnels\<nome>.url` enquanto o perfil está aberto. O estado padrão do clone fica em `%LOCALAPPDATA%\MCP-ChatGPT\<identidade-da-instância>`. Se você usar `MCP_SETTINGS_PATH`, a configuração personalizada é aplicada ao processo daquele terminal. Caminhos de perfil de navegador e de logs personalizados recebem uma subpasta por clone. Em outro PowerShell, use `$env:MCP_INSTANCE = 'eduard'` e `npm run logs:dry-run` para inventariar os logs do Eduard.
 

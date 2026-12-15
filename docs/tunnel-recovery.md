@@ -5,9 +5,9 @@ O supervisor da versão 1.8 roda no terminal local e acompanha o cliente oficial
 ## Operação
 
 1. Escolha um perfil já configurado em `%APPDATA%\tunnel-client`. Encerre no terminal a sessão anterior daquele perfil e preserve as demais instâncias.
-2. Na pasta da 1.8, rode `tunnel-supervise.cmd <perfil>`. Para o PC Controller principal, omita o nome. Quando solicitado, informe a chave autorizada no terminal. Ela fica na sessão e permite que o supervisor inicie uma nova cópia do cliente em caso de falha.
+2. Na pasta do MCP 1.8.1, selecione o perfil no `tunnel-menu.cmd` ou execute `tunnel-run.cmd <perfil>`. Para o principal, omita o nome. A recuperação inicia junto com o perfil. Quando solicitada, a chave autorizada fica na sessão e permite reabrir o túnel em caso de falha.
 3. Procure `LOCAL_VERIFIED`. O supervisor confirmou prontidão do túnel em loopback e recebeu do processo MCP ativo um `tools/list` por stdio. Para validar a rota completa do conector, execute uma chamada somente leitura pelo mesmo plugin e confira a resposta. `tunnel-status.cmd <perfil>` consulta somente a prontidão do cliente local.
-4. Use `Ctrl+C` no terminal do supervisor para encerrar a sessão. O supervisor opera somente enquanto esse lançamento estiver ativo. Depois do limite de recuperação, o operador pode corrigir a falha antes de iniciar uma nova sessão.
+4. Use `Ctrl+C` no terminal do perfil para encerrar a sessão. A recuperação opera enquanto a sessão do perfil estiver ativa. Depois do limite de recuperação, o operador pode corrigir a falha antes de iniciar uma nova sessão.
 
 O perfil principal e os clones têm identidade própria e usam o lock existente por ID de túnel. Use o nome real do YAML, por exemplo `pc-crtl-eduard`, `pc-crtl-maria` ou `pc-crtl-jonas`, se esses forem os nomes cadastrados. O launcher usa o mesmo perfil e encaminha apenas o canal stdio principal para a aplicação da instalação 1.8. O YAML, as configurações de startup e o cofre de credenciais ficam fora desse procedimento.
 
@@ -27,4 +27,4 @@ O supervisor registra diagnósticos em `%LOCALAPPDATA%\MCP-ChatGPT\tunnels\recov
 
 ## Rollback
 
-Encerre a sessão supervisionada no próprio terminal e confirme a parada com `tunnel-status.cmd <perfil>`. Para voltar ao modo anterior, abra `tunnel-run.cmd <perfil>` na instalação que já atende ao perfil e informe a chave quando solicitado. Se a sessão anterior estava desligada, basta deixá-la desligada. A 1.7 e seu YAML podem ser reutilizados sem migração. Evite encerrar clientes pelo nome do executável, pois cada perfil usa seu próprio processo.
+Encerre a sessão no próprio terminal e confirme a parada com `tunnel-status.cmd <perfil>`. Para voltar à instalação 1.7, abra nela o mesmo perfil com `tunnel-run.cmd <perfil>` e informe a chave quando solicitada. O YAML é reutilizado.

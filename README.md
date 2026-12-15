@@ -2,15 +2,15 @@
 
 Servidor MCP local para ampliar a capacidade operacional de agentes de IA no Windows. O ChatGPT, por meio do PC Controller, pode consultar arquivos, executar comandos, controlar sessões dedicadas de navegador, investigar projetos e trabalhar com memória externa em Vault e cadernos de atividade.
 
-**Branch `mcp-1.8` — versão `1.8.0` com 71 ferramentas, perfis independentes e recuperação supervisionada do túnel no Windows.**
+**Branch `mcp-1.8` — versão `1.8.1` com 71 ferramentas, perfis independentes e recuperação supervisionada do túnel no Windows.**
 
-O operador inicia um perfil com `tunnel-supervise.cmd <perfil>`. A recuperação supervisiona somente essa sessão e usa a credencial de runtime no terminal. Consulte [operação, diagnóstico e rollback](docs/tunnel-recovery.md).
+A recuperação automática começa ao abrir qualquer perfil pelo menu ou por `tunnel-run.cmd <perfil>`. Cada sessão usa a credencial de runtime informada no terminal, inclusive durante as tentativas de recuperação. Consulte [operação, diagnóstico e rollback](docs/tunnel-recovery.md).
 
 O princípio do projeto é o básico que funciona: dar à IA acesso às ferramentas e informações necessárias, sem tentar substituir seu raciocínio por automações rígidas. O servidor roda localmente; o túnel é a ponte de acesso, não uma implantação do MCP na nuvem.
 
-## MCP 1.7 — início rápido dos clones
+## Início rápido dos perfis
 
-Na pasta do MCP 1.7, abra **`tunnel-menu.cmd`** com dois cliques. Escolha **Cadastrar um clone** e informe um nome, como `eduard`, e o ID do túnel criado na OpenAI Platform. Depois use **Abrir um perfil** e escolha pelo número. A janela do perfil recebe a chave de runtime. Quando **Consultar status** mostrar `Pronto`, vincule o mesmo ID ao plugin no ChatGPT.
+Na pasta do MCP 1.8, abra **`tunnel-menu.cmd`** com dois cliques. Escolha **Cadastrar um clone** e informe um nome, como `eduard`, e o ID do túnel criado na OpenAI Platform. Depois use **Abrir um perfil** e escolha pelo número. A janela do perfil recebe a chave de runtime. Quando **Consultar status** mostrar `Pronto`, vincule o mesmo ID ao plugin no ChatGPT.
 
 Use **a mesma pasta do MCP e os mesmos arquivos** para Eduard, Maria e o principal. Para abrir diretamente pelo PowerShell, passe o nome do perfil ao comando. O argumento omitido seleciona o principal.
 
@@ -202,7 +202,7 @@ Além da cobertura da 1.5, foram validados pelo túnel real os contratos da 1.6 
 
 ## Ferramentas disponíveis
 
-A `mcp-1.7` expõe 71 ferramentas. Consulte [o catálogo](docs/mcp-1.6.md) e confira os schemas anunciados em `tools/list` e os nomes via `npm run doctor`.
+A série 1.8 expõe 71 ferramentas. Consulte [o catálogo](docs/mcp-1.6.md) e confira os schemas anunciados em `tools/list` e os nomes via `npm run doctor`.
 
 Resumo por grupo:
 
@@ -253,13 +253,11 @@ MCP ChatGPT
 
 Observação sobre plano/conta: este fluxo foi validado com ChatGPT Plus pelo mantenedor do projeto. A disponibilidade de apps/conectores MCP, modo desenvolvedor e permissões de escrita pode variar por plano, workspace, permissões administrativas e rollout da OpenAI. Quando a UI diferir da documentação, siga a UI disponível na sua conta e mantenha o MCP restrito a máquinas e repositórios confiáveis.
 
-## Instalação via Git na branch `mcp-1.7`
+## Instalação a partir do pacote 1.8
 
-Instale a partir da branch `mcp-1.7`.
+Extraia o pacote da versão 1.8 em uma pasta própria e abra um terminal nessa pasta.
 
 ```bat
-git clone -b mcp-1.7 https://github.com/tgzx/MCP-ChatGPT.git "MCP ChatGPT"
-cd /d "MCP ChatGPT"
 install-deps.cmd
 ```
 
@@ -269,7 +267,7 @@ Depois valide:
 doctor.cmd
 ```
 
-Na versão 1.8, o JSON deve mostrar `ok: true`, `version: 1.8.0` e `toolCount: 71`.
+Na versão 1.8, o JSON deve mostrar `ok: true`, `version: 1.8.1` e `toolCount: 71`.
 
 ## Instalação a partir de ZIP em outro computador
 
@@ -409,12 +407,12 @@ A janela precisa ficar aberta enquanto o ChatGPT usa o conector.
 Resultado esperado no log:
 
 ```txt
-🟢 tunnel-client started
+LOCAL_VERIFIED
 ```
 
 ### 10. Criar ou vincular o plugin no ChatGPT
 
-Com o perfil pronto, siga [Conectar ao ChatGPT](TUNNEL_SETUP.md#conectar-ao-chatgpt) e informe o mesmo ID do túnel. A instalação da 1.7 anuncia 71 ferramentas. O conjunto disponível no ChatGPT depende das permissões do plugin e do workspace.
+Com o perfil pronto, siga [Conectar ao ChatGPT](TUNNEL_SETUP.md#conectar-ao-chatgpt) e informe o mesmo ID do túnel. A instalação da 1.8 anuncia 71 ferramentas. O conjunto disponível no ChatGPT depende das permissões do plugin e do workspace.
 
 Quando alterar ferramentas depois, reinicie o servidor/tunnel e use o recurso de Scan Tools / Refresh / recriar app conforme a UI permitir. Algumas contas/workspaces podem manter um snapshot das actions aprovadas, então novas ferramentas ou mudanças de schema podem não aparecer até nova revisão/atualização do app/conector.
 
@@ -509,12 +507,12 @@ Valida o profile do tunnel usando a API key informada no terminal.
 
 ### `tunnel-run.cmd`
 
-Sobe o `tunnel-client` e mantém a ponte ativa para o ChatGPT.
+Abre o perfil escolhido e recupera automaticamente falhas do MCP local ou do cliente de túnel.
 ## Troubleshooting
 
 ### Erro: `write |1: file already closed`
 
-Significa que o ChatGPT tentou inicializar o MCP, mas o processo local já tinha fechado.
+O cliente de túnel tentou escrever no canal local do MCP e encontrou o pipe fechado. Na 1.8.1, falhas repetidas desse tipo acionam a recuperação automática. Procure `LOCAL_VERIFIED` na saída do perfil após a recuperação.
 
 Causas comuns:
 
@@ -544,7 +542,7 @@ command: "C:/PROGRA~1/nodejs/node.exe C:/Users/User/DOCUME~1/MCPCHA~1/src/app.mj
 Confira se `tunnel-run.cmd` está aberto e se o log mostra:
 
 ```txt
-🟢 tunnel-client started
+LOCAL_VERIFIED
 ```
 
 Depois confira se o app local responde:
