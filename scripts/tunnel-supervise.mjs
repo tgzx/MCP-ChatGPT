@@ -73,7 +73,8 @@ export async function supervise({ profile, profileFile, tunnelId, healthFile, pa
   const logFile = join(workDir, 'supervisor.jsonl');
   const session = randomUUID();
   function log(event, fields = {}) {
-    const line = JSON.stringify({ at: new Date().toISOString(), profile, session, event, ...fields });
+    const record = { at: new Date().toISOString(), profile, session, event, ...fields };
+    const line = JSON.stringify(record);
     // Only caller-supplied enums and numeric process/health diagnostics are persisted.
     if (statSync(logFile, { throwIfNoEntry: false })?.size > 1024 * 1024) {
       rmSync(logFile + '.1', { force: true });
@@ -82,7 +83,8 @@ export async function supervise({ profile, profileFile, tunnelId, healthFile, pa
       rmSync(logFile);
     }
     appendFileSync(logFile, line + '\n', { mode: 0o600 });
-    process.stdout.write(line + '\n');
+    const consoleLine = event === 'LOCAL_VERIFIED' ? JSON.stringify({ indicator: '🟢', ...record }) : line;
+    process.stdout.write(consoleLine + '\n');
   }
 
   const stopping = () => signal?.aborted || (parentPid && !alive(parentPid));
