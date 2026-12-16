@@ -56,7 +56,6 @@ export function classify({ elapsed, state, http, attempt, now, timing }) {
   if (attempt.denied) return 'ACCESS_DENIED';
   if (attempt.exited) return 'TUNNEL_EXITED';
   if (state?.status === 'stdio-exited' || state?.status === 'spawn-error' || attempt.stdioExited) return 'STDIO_EXITED';
-  if (attempt.closedPipe >= 2 && now - attempt.pipeClosedAt <= 30000) return 'STDIO_PIPE_CLOSED';
   if (state?.verifiedAt && now - state.verifiedAt < timing.stale) {
     if (http !== 200 || attempt.pollFailed) return 'TRANSPORT_UNAVAILABLE';
     return 'LOCAL_VERIFIED';
@@ -107,7 +106,7 @@ export async function supervise({ profile, profileFile, tunnelId, healthFile, pa
       cwd: repo, env: { ...process.env, MCP_RECOVERY_STATE: stateFile },
       stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
     });
-    const attempt = { exited: false, closed: false, denied: false, stdioExited: false, closedPipe: 0, pipeClosedAt: 0, pollFailed: false };
+    const attempt = { exited: false, closed: false, denied: false, stdioExited: false, pollFailed: false };
     const stdout = createInterface({ input: child.stdout });
     const stderr = createInterface({ input: child.stderr });
     function observe(line) {
@@ -115,11 +114,6 @@ export async function supervise({ profile, profileFile, tunnelId, healthFile, pa
       if (!observation) return;
       if (observation.event === 'access-denied') attempt.denied = true;
       if (observation.event === 'client-stdio-exited') attempt.stdioExited = true;
-      if (observation.event === 'client-stdio-pipe-closed') {
-        const now = Date.now();
-        attempt.closedPipe = now - attempt.pipeClosedAt <= 30000 ? attempt.closedPipe + 1 : 1;
-        attempt.pipeClosedAt = now;
-      }
       if (observation.event === 'poll-failed') attempt.pollFailed = true;
       if (observation.event === 'poller-recovered') attempt.pollFailed = false;
       log(observation.event, { http: observation.http });
@@ -152,8 +146,12 @@ export async function supervise({ profile, profileFile, tunnelId, healthFile, pa
         if (next !== status) {
           status = next;
           log(status, { http, pid: child.pid, mcpPid: state?.pid, outstanding: state?.outstanding });
+          if (status === 'LOCAL_VERIFIED' && restarts > 0) {
+            log('RECOVERY_CONFIRMED', { pid: child.pid, previousRestarts: restarts });
+            restarts = 0;
+          }
         }
-        if (['ACCESS_DENIED', 'STDIO_EXITED', 'STDIO_PIPE_CLOSED', 'TUNNEL_EXITED', 'STDIO_NO_RESPONSE'].includes(status)) break;
+        if (['ACCESS_DENIED', 'STDIO_EXITED', 'TUNNEL_EXITED', 'STDIO_NO_RESPONSE'].includes(status)) break;
         await wait(timing.sample);
       }
     } finally {

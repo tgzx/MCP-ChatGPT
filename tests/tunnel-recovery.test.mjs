@@ -45,7 +45,6 @@ test('classifies actual event shapes, a transient 504, dead stdio and work in fl
   assert.equal(classifyStatus({ attempt: { pollFailed: true } }), 'TRANSPORT_UNAVAILABLE');
   assert.equal(classifyStatus({ attempt: { denied: true } }), 'ACCESS_DENIED');
   assert.equal(classifyStatus({ state: { status: 'stdio-exited' } }), 'STDIO_EXITED');
-  assert.equal(classifyStatus({ attempt: { closedPipe: 2, pipeClosedAt: 99 } }), 'STDIO_PIPE_CLOSED');
   assert.equal(classifyStatus({ state: { verifiedAt: 30, at: 98, outstanding: 1 } }), 'STDIO_UNCONFIRMED');
   assert.equal(classifyStatus({ state: { verifiedAt: 30, at: 98, outstanding: 0 } }), 'STDIO_NO_RESPONSE');
   assert.equal(classifyStatus({ attempt: { exited: true } }), 'TUNNEL_EXITED');
@@ -75,7 +74,7 @@ test('bridge keeps real JSON-RPC calls intact and verifies a read-only operation
   } finally { await connector.close(); }
 });
 
-test('official Windows client and real MCP recover from a killed stdio child and stop at the retry budget',
+test('official Windows client recovers the real MCP and resets the budget after verification',
   { skip: process.platform !== 'win32', timeout: 55000 }, async t => {
     const dir = fixture(t);
     const control = new AbortController();
@@ -106,7 +105,7 @@ test('official Windows client and real MCP recover from a killed stdio child and
       try { return readFileSync(auditFile, 'utf8').trim().split('\n').map(JSON.parse); } catch { return []; }
     }
     const running = supervise({ profile, profileFile, tunnelId, healthFile, signal: control.signal,
-      timing: { sample: 250, startup: 12000, stale: 9000, stop: 12000, backoff: [150, 250] } });
+      timing: { sample: 250, startup: 12000, stale: 9000, stop: 12000, backoff: [150] } });
     try {
       const first = await until(() => events().find(event => event.event === 'LOCAL_VERIFIED' && event.mcpPid));
       assert.ok(requests.length > 0);
@@ -122,14 +121,15 @@ test('official Windows client and real MCP recover from a killed stdio child and
       process.kill(second.pid);
       const third = await until(() => events().find(event => event.event === 'LOCAL_VERIFIED' && ![first.pid, second.pid].includes(event.pid)));
       assert.notEqual(third.mcpPid, second.mcpPid);
-      process.kill(third.mcpPid);
-      assert.equal(await running, 1);
+      await until(() => events().some(event => event.event === 'RECOVERY_CONFIRMED' && event.pid === third.pid));
       const audit = events();
       assert.equal(audit.filter(item => item.event === 'tunnel-start').length, 3);
       assert.ok(audit.some(item => item.event === 'mcp-exit' && Number.isInteger(item.exitCode)));
       assert.ok(audit.some(item => item.event === 'TUNNEL_EXITED' && item.pid === second.pid));
-      assert.ok(audit.some(item => item.event === 'BACKOFF' && item.replay === false));
-      assert.ok(audit.some(item => item.event === 'RETRY_LIMIT'));
+      const backoffs = audit.filter(item => item.event === 'BACKOFF');
+      assert.deepEqual(backoffs.map(item => item.restarts), [1, 1]);
+      assert.ok(backoffs.every(item => item.replay === false));
+      assert.equal(audit.some(item => item.event === 'RETRY_LIMIT'), false);
       assert.equal(readFileSync(auditFile, 'utf8').includes('fixture-key-never-log-this'), false);
     } finally {
       control.abort();
@@ -140,6 +140,61 @@ test('official Windows client and real MCP recover from a killed stdio child and
       server.closeAllConnections();
     }
   });
+
+test('pipe errors leave a responsive MCP and its pending call alone', async t => {
+  const dir = fixture(t);
+  const client = join(dir, 'healthy-tunnel.mjs');
+  const healthFile = join(dir, 'healthy.url');
+  const auditFile = join(dir, 'recovery', 'qa-pipe', 'supervisor.jsonl');
+  const control = new AbortController();
+  writeFileSync(client, [
+    "import { createServer } from 'node:http';",
+    "import { writeFileSync } from 'node:fs';",
+    "const health = process.argv[process.argv.indexOf('--health.url-file') + 1];",
+    "const server = createServer((_req, res) => res.writeHead(200).end());",
+    "server.listen(0, '127.0.0.1', () => {",
+    "  const now = Date.now();",
+    "  writeFileSync(process.env.MCP_RECOVERY_STATE, JSON.stringify({ at: now, verifiedAt: now, outstanding: 1 }));",
+    "  writeFileSync(health, 'http://127.0.0.1:' + server.address().port);",
+    "  const emit = () => console.log(JSON.stringify({ status_code: 502, error: 'write |1: file already closed' }));",
+    "  setTimeout(emit, 350); setTimeout(emit, 420);",
+    "});",
+  ].join('\n'));
+  const running = supervise({ profile: 'qa-pipe', profileFile: client, tunnelId: 'fixture', healthFile,
+    client: process.execPath, extraArgs: [client], signal: control.signal,
+    timing: { sample: 60, startup: 1500, stale: 10000, stop: 3000, backoff: [30] } });
+  const events = () => {
+    try { return readFileSync(auditFile, 'utf8').trim().split('\n').map(JSON.parse); } catch { return []; }
+  };
+  try {
+    const ready = await until(() => events().find(event => event.event === 'LOCAL_VERIFIED'));
+    assert.equal(ready.outstanding, 1);
+    await until(() => events().filter(event => event.event === 'client-stdio-pipe-closed').length === 2);
+    await delay(225);
+    assert.equal(events().filter(event => event.event === 'tunnel-start').length, 1);
+    assert.equal(events().some(event => event.event === 'tunnel-exit'), false);
+    const response = await fetch(readFileSync(healthFile, 'utf8') + '/readyz');
+    assert.equal(response.status, 200);
+    await response.body?.cancel();
+  } finally {
+    control.abort();
+    await running;
+  }
+});
+
+test('consecutive failed recoveries still stop at the configured budget', async t => {
+  const dir = fixture(t);
+  const client = join(dir, 'exiting-tunnel.mjs');
+  const healthFile = join(dir, 'exiting.url');
+  writeFileSync(client, 'process.exit(17);\n');
+  assert.equal(await supervise({ profile: 'qa-fails', profileFile: client, tunnelId: 'fixture', healthFile,
+    client: process.execPath, extraArgs: [client],
+    timing: { sample: 45, startup: 750, stale: 900, stop: 1500, backoff: [10, 20] } }), 1);
+  const audit = readFileSync(join(dir, 'recovery', 'qa-fails', 'supervisor.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(audit.filter(item => item.event === 'tunnel-start').length, 3);
+  assert.deepEqual(audit.filter(item => item.event === 'BACKOFF').map(item => item.restarts), [1, 2]);
+  assert.equal(audit.at(-1).event, 'RETRY_LIMIT');
+});
 
 test('Windows normal launcher respects the existing per-tunnel lock',
   { skip: process.platform !== 'win32' }, t => {

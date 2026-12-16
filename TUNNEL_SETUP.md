@@ -19,7 +19,7 @@ ChatGPT
 
 ## Ferramentas da versão 1.8
 
-O servidor MCP local em Node.js via stdio, versão `1.8.1`, expõe 71 ferramentas.
+O servidor MCP local em Node.js via stdio, versão `1.8.2`, expõe 71 ferramentas.
 
 - terminal/processos;
 - arquivos e pastas;
@@ -38,7 +38,7 @@ Valide a contagem com:
 doctor.cmd
 ```
 
-O JSON deve mostrar `ok: true`, `version: 1.8.1` e `toolCount: 71`.
+O JSON deve mostrar `ok: true`, `version: 1.8.2` e `toolCount: 71`.
 
 ## Arquivos principais
 
@@ -72,7 +72,7 @@ Abra a pasta da versão 1.8 no Explorador do Windows e escolha **Abrir no Termin
 .\doctor.cmd
 ```
 
-Confira `version: 1.8.1` e `toolCount: 71` no resultado. Use essa pasta para todos os perfis.
+Confira `version: 1.8.2` e `toolCount: 71` no resultado. Use essa pasta para todos os perfis.
 
 ## Clones do PC Controller
 

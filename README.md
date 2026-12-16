@@ -2,9 +2,11 @@
 
 Servidor MCP local para ampliar a capacidade operacional de agentes de IA no Windows. O ChatGPT, por meio do PC Controller, pode consultar arquivos, executar comandos, controlar sessões dedicadas de navegador, investigar projetos e trabalhar com memória externa em Vault e cadernos de atividade.
 
-**Branch `mcp-1.8` — versão `1.8.1` com 71 ferramentas, perfis independentes e recuperação supervisionada do túnel no Windows.**
+**Versão `1.8.2` na branch `mcp-1.8.2`**. O MCP oferece 71 ferramentas, perfis independentes e recuperação supervisionada do túnel no Windows.
 
 A recuperação automática começa ao abrir qualquer perfil pelo menu ou por `tunnel-run.cmd <perfil>`. Cada sessão usa a credencial de runtime informada no terminal, inclusive durante as tentativas de recuperação. Consulte [operação, diagnóstico e rollback](docs/tunnel-recovery.md).
+
+Na 1.8.2, o supervisor registra erros de pipe e verifica o estado do MCP antes de reiniciar a sessão. Quando a prontidão do túnel e a resposta do MCP são confirmadas após a recuperação, o contador de tentativas consecutivas volta a zero. Se uma chamada foi interrompida, confira o resultado antes de repeti-la.
 
 O princípio do projeto é o básico que funciona: dar à IA acesso às ferramentas e informações necessárias, sem tentar substituir seu raciocínio por automações rígidas. O servidor roda localmente; o túnel é a ponte de acesso, não uma implantação do MCP na nuvem.
 
@@ -23,6 +25,8 @@ Use **a mesma pasta do MCP e os mesmos arquivos** para Eduard, Maria e o princip
 **Próximos usos.** Escolha um perfil já cadastrado no menu ou execute o comando da tabela. Cada clone tem sessões, navegador, capturas, logs e resultados de lote próprios. Para adicionar Maria, repita o cadastro com `maria` e outro túnel.
 
 O [guia de configuração](TUNNEL_SETUP.md#clones-do-pc-controller) mostra o passo a passo, como usar o clone em um [chat ou Workspace Agent](TUNNEL_SETUP.md#usar-o-clone-em-um-chat-ou-workspace-agent) e o que conferir se o plugin não descobrir as ferramentas.
+
+Os testes locais confirmaram chamadas sobrepostas por stdio em perfis distintos e, com o cliente oficial e o plano de controle em loopback, a recuperação independente de cada perfil. A homologação ponta a ponta com dois plugins reais do ChatGPT ainda está pendente.
 
 ## MCP 1.6 — contratos preservados
 
@@ -253,9 +257,9 @@ MCP ChatGPT
 
 Observação sobre plano/conta: este fluxo foi validado com ChatGPT Plus pelo mantenedor do projeto. A disponibilidade de apps/conectores MCP, modo desenvolvedor e permissões de escrita pode variar por plano, workspace, permissões administrativas e rollout da OpenAI. Quando a UI diferir da documentação, siga a UI disponível na sua conta e mantenha o MCP restrito a máquinas e repositórios confiáveis.
 
-## Instalação a partir do pacote 1.8
+## Instalação da versão 1.8.2
 
-Extraia o pacote da versão 1.8 em uma pasta própria e abra um terminal nessa pasta.
+Abra um terminal na pasta do projeto 1.8.2.
 
 ```bat
 install-deps.cmd
@@ -267,7 +271,7 @@ Depois valide:
 doctor.cmd
 ```
 
-Na versão 1.8, o JSON deve mostrar `ok: true`, `version: 1.8.1` e `toolCount: 71`.
+O JSON deve mostrar `ok: true`, `version: 1.8.2` e `toolCount: 71`.
 
 ## Instalação a partir de ZIP em outro computador
 
@@ -512,7 +516,7 @@ Abre o perfil escolhido e recupera automaticamente falhas do MCP local ou do cli
 
 ### Erro: `write |1: file already closed`
 
-O cliente de túnel tentou escrever no canal local do MCP e encontrou o pipe fechado. Na 1.8.1, falhas repetidas desse tipo acionam a recuperação automática. Procure `LOCAL_VERIFIED` na saída do perfil após a recuperação.
+O cliente de túnel tentou escrever no canal local do MCP e encontrou o pipe fechado. Na 1.8.2, o supervisor registra `client-stdio-pipe-closed` e verifica a sessão. O encerramento do MCP ou do cliente de túnel, ou a falta de resposta do MCP confirmada sem chamadas em curso, aciona a recuperação. Procure `RECOVERY_CONFIRMED` na saída do perfil após a reconexão.
 
 Causas comuns:
 
@@ -578,7 +582,7 @@ powershell -NoProfile -File scripts/package-release.ps1
 Para gerar um novo pacote, informe um caminho de destino que ainda não exista:
 
 ```powershell
-powershell -NoProfile -File scripts/package-release.ps1 -Create -OutputPath "C:\Temp\MCP-ChatGPT-1.6.zip"
+powershell -NoProfile -File scripts/package-release.ps1 -Create -OutputPath "C:\Temp\MCP-ChatGPT-1.8.2.zip"
 ```
 
 O pacote exclui configuração local, binário do túnel, perfis autenticados, Git, logs, screenshots e dependências instaladas. Preserve o package-lock.json para instalação reproduzível com npm ci. Obtenha o binário do túnel separadamente.
